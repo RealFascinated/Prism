@@ -49,7 +49,7 @@ Place a Paper server jar in `test-server/paper/` and start it there with `java -
 
 ## Configuration
 
-On first start, Prism writes `config.yml` into the plugin's data folder (`plugins/prism/` on Paper, the plugin's data directory on Velocity). Every setting is written with a comment that says what it does and the values it accepts. Enter your project key and a server name before first use. Update `prism.url` if you run your own Prism instance. Keys you remove are added back on the next start, and keys you no longer use are removed with a log line.
+On first start, Prism writes `config.yml` into the plugin's data folder (`plugins/Prism/` on Paper, the plugin's data directory on Velocity). Every setting is written with a comment that says what it does and the values it accepts. Enter your project key and a server name before first use. Update `prism.url` if you run your own Prism instance. Keys you remove are added back on the next start, and keys you no longer use are removed with a log line.
 
 Velocity and BungeeCord report network joins and proxy online counts. Both proxies accept the same keys. Its config accepts rejoin grace and online collection settings. Paper also accepts activity and server performance settings. Paper reports network joins automatically when both proxy forwarding flags are disabled. If a flag cannot be read and neither confirms forwarding, `/prism status` and the admin notice explain which settings to check.
 
@@ -149,7 +149,7 @@ The `server.id` line is written on first start and is unique to that installatio
 
 ### Cloned configuration
 
-Copying a whole `plugins/prism` folder to a second server copies its `server.id` too, and both installations would write into the same Prism server. Prism notices this once both are running: one of them is refused at registration, stops sending and reports that its server ID is in use. This can take up to five minutes. Delete the `server.id` line on the copy and restart it or run `/prism reload` (`/prismv reload` on Velocity, `/prismb reload` on BungeeCord), and it gets a fresh ID. Renaming a server does not change its ID. If the refused server is the original, restart it after fixing the copy.
+Copying a whole `plugins/Prism` folder to a second server copies its `server.id` too, and both installations would write into the same Prism server. Prism notices this once both are running: one of them is refused at registration, stops sending and reports that its server ID is in use. This can take up to five minutes. Delete the `server.id` line on the copy and restart it or run `/prism reload` (`/prismv reload` on Velocity, `/prismb reload` on BungeeCord), and it gets a fresh ID. Renaming a server does not change its ID. If the refused server is the original, restart it after fixing the copy.
 
 ## Bedrock players
 
