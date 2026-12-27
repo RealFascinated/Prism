@@ -78,14 +78,14 @@ class SessionPublisherTests extends IntegrationTestBase {
 		insertEvent(projectId, "player.quit", "x1", BASE + 200 * SECOND, BASE + 200 * SECOND);
 		insertEvent(projectId, "player.join", "x2", BASE + 300 * SECOND, BASE + 300 * SECOND);
 		insertEvent(projectId, "player.quit", "x2", BASE + 400 * SECOND, BASE + 400 * SECOND);
-		PublicationResult first = publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT), true);
+		PublicationResult first = publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT), 1L);
 		assertThat(first.outcome()).isEqualTo(Outcome.PUBLISHED);
 		assertThat(first.publishedRevision()).isEqualTo(1L);
 		assertThat(first.rowsWritten()).isEqualTo(2L);
 
 		insertEvent(projectId, "player.join", "x1", BASE + 1_000 * SECOND, FIRST_PUBLISH_AT);
 		insertEvent(projectId, "player.quit", "x1", BASE + 1_100 * SECOND, FIRST_PUBLISH_AT);
-		PublicationResult second = publisher.publish(projectId, KIND, Instant.ofEpochMilli(SECOND_PUBLISH_AT), true);
+		PublicationResult second = publisher.publish(projectId, KIND, Instant.ofEpochMilli(SECOND_PUBLISH_AT), 1L);
 
 		assertThat(second.outcome()).isEqualTo(Outcome.PUBLISHED);
 		assertThat(second.publishedRevision()).isEqualTo(2L);
@@ -97,10 +97,10 @@ class SessionPublisherTests extends IntegrationTestBase {
 	@Test
 	void aPublicationThatDoesNotMoveTheWatermarkPublishesNothing() {
 		UUID projectId = projectWithKind();
-		assertThat(publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT), true).outcome())
+		assertThat(publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT), 1L).outcome())
 			.isEqualTo(Outcome.PUBLISHED);
 
-		PublicationResult repeated = publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT), true);
+		PublicationResult repeated = publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT), 1L);
 
 		assertThat(repeated.outcome()).isEqualTo(Outcome.NOTHING_TO_PUBLISH);
 		assertThat(repeated.publishedRevision()).isEqualTo(1L);
@@ -113,7 +113,7 @@ class SessionPublisherTests extends IntegrationTestBase {
 		insertEvent(projectId, "player.join", "held", BASE + 100 * SECOND, BASE + 100 * SECOND);
 		jdbcTemplate.update(unavailableSql, projectId);
 
-		PublicationResult result = publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT), true);
+		PublicationResult result = publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT), 1L);
 
 		assertThat(result.outcome()).isEqualTo(expectedOutcome);
 		assertThat(rowCount(projectId, "held", 1L)).isZero();
@@ -128,7 +128,7 @@ class SessionPublisherTests extends IntegrationTestBase {
 	@Test
 	void aStaleGuardLosesAndLeavesThePublishedRevisionAlone() {
 		UUID projectId = projectWithKind();
-		assertThat(publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT), true).outcome())
+		assertThat(publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT), 1L).outcome())
 			.isEqualTo(Outcome.PUBLISHED);
 		long epoch = actorKindRepository.findOfProject(projectId, KIND).orElseThrow().getEpoch();
 
@@ -149,11 +149,11 @@ class SessionPublisherTests extends IntegrationTestBase {
 		long quitAt = midnight + 5 * SECOND;
 		long firstHorizon = midnight + 10 * SECOND;
 		insertEvent(projectId, "player.join", "night", joinAt, joinAt);
-		assertThat(publisher.publish(projectId, KIND, Instant.ofEpochMilli(firstHorizon + 35 * SECOND), true).outcome())
+		assertThat(publisher.publish(projectId, KIND, Instant.ofEpochMilli(firstHorizon + 35 * SECOND), 1L).outcome())
 			.isEqualTo(Outcome.PUBLISHED);
 		insertEvent(projectId, "player.quit", "night", quitAt, midnight + 60 * SECOND);
 
-		PublicationResult correction = publisher.publish(projectId, KIND, Instant.ofEpochMilli(midnight + 12 * HOUR), true);
+		PublicationResult correction = publisher.publish(projectId, KIND, Instant.ofEpochMilli(midnight + 12 * HOUR), 1L);
 
 		assertThat(correction.outcome()).isEqualTo(Outcome.PUBLISHED);
 		assertThat(correction.rowsWritten()).isEqualTo(1L);
@@ -175,7 +175,7 @@ class SessionPublisherTests extends IntegrationTestBase {
 		insertPlayerEvent(projectId, "network.quit", quitAt, proxy, "proxy",
 			Map.of("from_server", "survival", "reason", "disconnect"));
 
-		assertThat(publisher.publish(projectId, "player", Instant.ofEpochMilli(FIRST_PUBLISH_AT), true).outcome())
+		assertThat(publisher.publish(projectId, "player", Instant.ofEpochMilli(FIRST_PUBLISH_AT), 1L).outcome())
 			.isEqualTo(Outcome.PUBLISHED);
 		List<SessionRow> rows = reader.visibleSessions(projectId, "player", 1, BASE, FIRST_PUBLISH_AT);
 
@@ -201,7 +201,7 @@ class SessionPublisherTests extends IntegrationTestBase {
 		insertPlayerEvent(projectId, "player.quit", BASE + 300 * SECOND, firstServer, "backend", quit);
 		insertPlayerEvent(projectId, "player.quit", BASE + 400 * SECOND, secondServer, "backend", quit);
 
-		assertThat(publisher.publish(projectId, "player", Instant.ofEpochMilli(FIRST_PUBLISH_AT), true).outcome())
+		assertThat(publisher.publish(projectId, "player", Instant.ofEpochMilli(FIRST_PUBLISH_AT), 1L).outcome())
 			.isEqualTo(Outcome.PUBLISHED);
 		List<SessionRow> rows = reader.visibleSessions(projectId, "player", 1, BASE, FIRST_PUBLISH_AT);
 
@@ -218,7 +218,7 @@ class SessionPublisherTests extends IntegrationTestBase {
 		long timestamp = BASE + 100 * SECOND;
 		ActorFixtures.insertEvent(client, projectId, KIND, "purchase", "generic-actor", timestamp, timestamp, "{}");
 
-		PublicationResult result = publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT), true);
+		PublicationResult result = publisher.publish(projectId, KIND, Instant.ofEpochMilli(FIRST_PUBLISH_AT), 1L);
 
 		assertThat(result.outcome()).isEqualTo(Outcome.PUBLISHED);
 		assertThat(result.actorsReplayed()).isEqualTo(1);

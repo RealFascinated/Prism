@@ -128,7 +128,7 @@ class ActorQueryServiceTests extends ActorAnswerTestBase {
 		firstTouchMaintenance.install(projectId);
 		assertThat(groupedCohorts().series()).anyMatch(ActorQueryServiceTests::hasFirstTouchGroup);
 
-		SessionPublisher.PublicationResult publication = publisher.publish(projectId, KIND, WATERMARK.plusSeconds(900), true);
+		SessionPublisher.PublicationResult publication = publisher.publish(projectId, KIND, WATERMARK.plusSeconds(900), 1L);
 
 		assertThat(publication.outcome()).isEqualTo(SessionPublisher.PublicationResult.Outcome.PUBLISHED);
 		assertThat(publication.publishedRevision()).isEqualTo(2);

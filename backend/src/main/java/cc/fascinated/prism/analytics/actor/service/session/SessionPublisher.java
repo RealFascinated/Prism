@@ -141,30 +141,32 @@ public class SessionPublisher {
 	/**
 	 * Publishes one kind under the kind's publication lock. The receipt watermark is the build time less the flush allowance
 	 * and the safety margin, so the publication never reads an event whose insert may still be in flight. A kind whose
-	 * watermark would not move publishes nothing. If the kind still needs its first-touch bindings installed and the caller
-	 * has not installed them, nothing is written and {@link PublicationResult.Outcome#INSTALL_REQUIRED} is returned, so the
-	 * caller installs outside any lock and publishes again. A build that cannot take the lock returns
+	 * watermark would not move publishes nothing. If the kind needs first-touch bindings and the caller has not installed
+	 * them for its current rules revision, nothing is written and {@link PublicationResult.Outcome#INSTALL_REQUIRED} is
+	 * returned, so the caller installs outside any lock and publishes again. A build that cannot take the lock returns
 	 * {@link PublicationResult.Outcome#BUSY} without ever installing, so it writes nothing while another publication
-	 * holds the lock.
+	 * holds the lock. The kind is read only once the lock is held, because the transaction keeps returning the first read.
 	 *
 	 * @param projectId the project, from the build job
 	 * @param actorKind the actor kind
 	 * @param publishAt the build time, frozen by the caller so every step of one publication uses the same instant
-	 * @param firstTouchInstalled whether the caller has installed the first-touch bindings for this attempt
+	 * @param installedRevision the rules revision the caller installed first-touch bindings for, or 0 when it installed none
 	 * @return what the publication did; a guard that failed is reported, not thrown
 	 * @throws ApiException 404 {@code actor_kind_not_found} when the project has not enabled the kind
 	 */
-	public PublicationResult publish(UUID projectId, String actorKind, Instant publishAt, boolean firstTouchInstalled) {
+	public PublicationResult publish(UUID projectId, String actorKind, Instant publishAt, long installedRevision) {
 		return transactionTemplate.execute((status) -> {
+			boolean locked = advisoryLocks.tryLock(ActorKindRepository.publicationLockKey(projectId, actorKind));
 			ActorKindRow row = actorKindRepository.findOfProject(projectId, actorKind).orElseThrow(
 				() -> new ApiException(HttpStatus.NOT_FOUND, "actor_kind_not_found", "Actor kind not found"));
-			if (!advisoryLocks.tryLock(ActorKindRepository.publicationLockKey(projectId, actorKind))) {
+			if (!locked) {
 				return PublicationResult.stopped(PublicationResult.Outcome.BUSY, row.getPublishedRevision());
 			}
-			if (!firstTouchInstalled && (row.getPendingRules() != null || row.getPublishedRevision() == 0)) {
+			boolean needsBindings = row.getPendingRules() != null || row.getPublishedRevision() == 0;
+			if (needsBindings && row.getRevision() != installedRevision) {
 				return PublicationResult.stopped(PublicationResult.Outcome.INSTALL_REQUIRED, row.getPublishedRevision());
 			}
-			return publishLocked(projectId, actorKind, publishAt);
+			return publishLocked(row, publishAt);
 		});
 	}
 
@@ -197,14 +199,13 @@ public class SessionPublisher {
 	/**
 	 * Runs one publication while its kind's lock is held by the surrounding transaction.
 	 *
-	 * @param projectId the project
-	 * @param actorKind the actor kind
+	 * @param row the kind, read under its lock
 	 * @param publishAt the build time of the publication
 	 * @return what the publication did
 	 */
-	private PublicationResult publishLocked(UUID projectId, String actorKind, Instant publishAt) {
-		ActorKindRow row = actorKindRepository.findOfProject(projectId, actorKind).orElseThrow(
-			() -> new ApiException(HttpStatus.NOT_FOUND, "actor_kind_not_found", "Actor kind not found"));
+	private PublicationResult publishLocked(ActorKindRow row, Instant publishAt) {
+		UUID projectId = row.getProjectId();
+		String actorKind = row.getKind();
 		if (row.isFenced()) {
 			return PublicationResult.stopped(PublicationResult.Outcome.FENCED, row.getPublishedRevision());
 		}
