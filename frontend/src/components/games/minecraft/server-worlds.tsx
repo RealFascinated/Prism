@@ -19,6 +19,9 @@ import {
 import type { TimeRange } from "@/lib/time-range"
 import { ChartPanel, PanelGrid, SectionHeading } from "./page-kit"
 
+/** How many mob types the Mobs chart draws when it is not filtered to one type. */
+const mobTopCount = 15
+
 type ServerWorldsProps = {
 	projectId: string
 	serverId: string
@@ -91,7 +94,7 @@ function WorldTrend({
 	const from = Date.parse(response?.from ?? "") / 1000
 	const to = Date.parse(response?.to ?? "") / 1000
 	const lines = worldLinesOf(response, chart)
-	const filterable = mobs && lines.length > 5
+	const filterable = mobs && lines.length > mobTopCount
 	const selected = filterable && lines.find((line) => line.key === selection)
 	let series = lines
 	if (selected) {
@@ -107,7 +110,7 @@ function WorldTrend({
 				),
 			}))
 			.sort((left, right) => right.peak - left.peak)
-			.slice(0, 5)
+			.slice(0, mobTopCount)
 	}
 	// Overlays are added only once the previous answer has loaded, so they never block the chart.
 	const overlays: PreviousPeriodSeries[] = []
@@ -146,7 +149,7 @@ function WorldTrend({
 						value={selected ? selected.key : "top"}
 						onValueChange={setSelection}
 						options={{
-							top: "Top 5 by peak",
+							top: `Top ${mobTopCount} by peak`,
 							...Object.fromEntries(lines.map((line) => [line.key, line.name])),
 						}}
 					/>
