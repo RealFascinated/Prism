@@ -8,6 +8,7 @@ import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.Parti
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.Scope;
 import cc.fascinated.prism.common.time.TimeRanges.Range;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -15,7 +16,9 @@ import java.util.Map;
  * The lifecycle state of one partition on one stream. A join opens a connection and a quit closes it into a pending
  * session that a reconnect within its grace still continues. Evidence keeps a connection open, and only a join or the
  * watermark after the idle timeout closes it, at its last event. On a stream that moves partitions several reporters
- * share one track, so an open connection belongs to the reporter of its last join and ignores the others' events.
+ * share one track, so an open connection belongs to the reporter of its last join and ignores the others' events. A
+ * reporter whose connection a join displaced stays live until it quits or is silent for the idle timeout; its next
+ * evidence after the owner quits continues the quit session from the quit, on that reporter's partition.
  */
 final class LifecycleTrack {
 
@@ -25,6 +28,7 @@ final class LifecycleTrack {
 	private final ActorRules.Stream stream;
 	private final String partitionKey;
 	private final List<Session> finalized = new ArrayList<>();
+	private final Map<String, Displaced> displaced = new HashMap<>();
 	private Session open;
 	private Session pending;
 	private long orphanQuits;
@@ -64,10 +68,14 @@ final class LifecycleTrack {
 		if (event.role() == Role.JOIN) {
 			join(event);
 		} else if (fromAnotherReporter(event)) {
-			return;
+			trackDisplaced(event);
 		} else if (event.role() == Role.QUIT) {
+			displaced.remove(event.partitionKey());
 			quit(event);
 		} else {
+			if (open == null) {
+				resumeDisplaced(event);
+			}
 			evidence(event);
 		}
 	}
@@ -95,13 +103,44 @@ final class LifecycleTrack {
 		return stream.movesPartition() && open != null && !open.reporter.equals(event.partitionKey());
 	}
 
+	private void trackDisplaced(ReplayEvent event) {
+		Displaced connection = displaced.remove(event.partitionKey());
+		if (connection == null || event.role() == Role.QUIT || !connection.isLive(event.at())) {
+			return;
+		}
+		String destination = event.role() == Role.MOVE ? keyValue(event, stream.keys().partitionTo()) : null;
+		displaced.put(event.partitionKey(), new Displaced(event.at(), connection.graceMillis,
+			destination == null ? connection.partition : destination));
+	}
+
+	/**
+	 * Reopens the quit session for a displaced reporter that is still live. It was connected all along, so the session
+	 * continues from the quit whatever the grace.
+	 */
+	private void resumeDisplaced(ReplayEvent event) {
+		Displaced connection = displaced.remove(event.partitionKey());
+		if (connection == null || !connection.isLive(event.at())) {
+			return;
+		}
+		open = pending;
+		pending = null;
+		open.reporter = event.partitionKey();
+		open.graceMillis = connection.graceMillis;
+		open.segmentStart = open.quitAt;
+		openPartitionSegment(open, open.quitAt, connection.partition);
+	}
+
 	private void join(ReplayEvent event) {
 		long grace = graceMillis(event);
 		if (open != null) {
 			long silence = event.at() - open.lastEventAt;
 			boolean idle = silence >= SessionReplay.IDLE_TIMEOUT_MILLIS;
+			if (stream.movesPartition() && !idle) {
+				displaced.put(open.reporter, new Displaced(open.lastEventAt, open.graceMillis, open.segmentPartition));
+			}
 			closeOpen(open.lastEventAt, idle ? CloseReason.IDLE : CloseReason.NEXT_JOIN);
 		}
+		displaced.remove(event.partitionKey());
 		Session session;
 		if (pending != null && event.at() - pending.quitAt <= pending.graceMillis) {
 			session = pending;
@@ -257,6 +296,20 @@ final class LifecycleTrack {
 		}
 		Object value = event.properties().get(key);
 		return value == null ? null : String.valueOf(value);
+	}
+
+	/**
+	 * A connection that another reporter's join took the track from and that has not quit.
+	 *
+	 * @param seenAt the time of the reporter's last event
+	 * @param graceMillis the reconnect grace of its join
+	 * @param partition the partition it was last on
+	 */
+	private record Displaced(long seenAt, long graceMillis, String partition) {
+
+		private boolean isLive(long at) {
+			return at - seenAt < SessionReplay.IDLE_TIMEOUT_MILLIS;
+		}
 	}
 
 	/**
