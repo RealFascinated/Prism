@@ -45,23 +45,19 @@ function entryName(entry: SwitcherEntry) {
 }
 
 export function ProjectSwitcher() {
-	const { org, orgs, project, orgSlug } = useSelectedProject()
+	const { org, orgs, project } = useSelectedProject()
 	const { contains } = ComboboxPrimitive.useFilter()
 	const [open, setOpen] = useState(false)
 	const [createProjectOpen, setCreateProjectOpen] = useState(false)
 	const [createOrgOpen, setCreateOrgOpen] = useState(false)
 
-	const orderedOrgs = [...orgs].sort(
-		(first, second) =>
-			Number(second.slug === orgSlug) - Number(first.slug === orgSlug)
-	)
 	const projectLists = useQueries({
-		queries: orderedOrgs.map((candidate) => ({
+		queries: orgs.map((candidate) => ({
 			...projectsQuery(candidate.id),
 			enabled: open,
 		})),
 	})
-	const groups: SwitcherGroup[] = orderedOrgs.map((candidate, i) => {
+	const groups: SwitcherGroup[] = orgs.map((candidate, i) => {
 		const { data, isPending } = projectLists[i]
 		let items: SwitcherEntry[] = []
 		if (data?.length) {
