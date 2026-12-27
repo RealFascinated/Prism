@@ -38,13 +38,13 @@ class EntryOwnershipTest {
 		"ENABLED, ENABLED, true, false, false, VELOCITY_MODERN, true"
 	})
 	void testForwardingFlagsAndGeographyDecideWhoReportsEntries(FlagState velocityFlag, FlagState bungeecordFlag, boolean geoEnabled, boolean reportsDirectEntries,
-		boolean countryInput, Forwarding forwarding, boolean trustsLinks) {
+		boolean countryInput, Forwarding forwarding, boolean authenticatesProxy) {
 		Decision decision = EntryOwnership.decide(new ForwardingFlags(velocityFlag, bungeecordFlag), geoEnabled);
 
 		assertEquals(reportsDirectEntries, decision.reportsDirectEntries());
 		assertEquals(countryInput, decision.countryInput());
 		assertEquals(forwarding, decision.forwarding());
-		assertEquals(trustsLinks, decision.trustsLinks());
+		assertEquals(authenticatesProxy, decision.authenticatesProxy());
 	}
 
 	@Test

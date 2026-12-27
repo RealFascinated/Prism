@@ -146,9 +146,9 @@ public final class EntryOwnership {
 	public enum Forwarding {
 		/** No proxy forwards players. */
 		NONE,
-		/** Modern Velocity forwarding is on. The proxy's link message can be trusted. */
+		/** Modern Velocity forwarding is on. The forwarding itself authenticates the proxy. */
 		VELOCITY_MODERN,
-		/** Legacy BungeeCord forwarding is on. The link message is never trusted. */
+		/** Legacy BungeeCord forwarding is on. A link message must be signed with this server's API key. */
 		BUNGEECORD_LEGACY
 	}
 
@@ -209,12 +209,12 @@ public final class EntryOwnership {
 		public static final Decision DISABLED = new Decision(false, false, Forwarding.NONE, null);
 
 		/**
-		 * Tells whether a proxy link message from this server's proxy may be trusted, which is only true for modern
-		 * Velocity forwarding.
+		 * Tells whether forwarding itself proves that messages come from the proxy, which is only true for modern Velocity
+		 * forwarding.
 		 *
-		 * @return true when link messages are trusted
+		 * @return true when link messages need no signature check
 		 */
-		public boolean trustsLinks() {
+		public boolean authenticatesProxy() {
 			return forwarding == Forwarding.VELOCITY_MODERN;
 		}
 	}

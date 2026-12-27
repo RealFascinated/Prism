@@ -185,8 +185,8 @@ final class NetworkListenerTest {
 		try (DataInputStream data = new DataInputStream(new ByteArrayInputStream(message))) {
 			assertEquals(PluginHarness.SERVER_ID, data.readUTF());
 			assertEquals(backend, data.readUTF());
-			assertEquals(-1, data.read());
 		}
+		assertTrue(ProxyLinkMessage.decode(message).signedWith(PluginHarness.API_KEY));
 	}
 
 	private static <Type> Type fake(Class<Type> type, InvocationHandler handler) {

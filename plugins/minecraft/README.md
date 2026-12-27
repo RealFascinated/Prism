@@ -53,6 +53,8 @@ On first start, Prism writes `config.yml` into the plugin's data folder (`plugin
 
 Velocity and BungeeCord report network joins and proxy online counts. Both proxies accept the same keys. Its config accepts rejoin grace and online collection settings. Paper also accepts activity and server performance settings. Paper reports network joins automatically when both proxy forwarding flags are disabled. If a flag cannot be read and neither confirms forwarding, `/prism status` and the admin notice explain which settings to check.
 
+Backends behind BungeeCord or legacy Velocity forwarding only link to their proxy when `prism.api-key` is the same on every such backend and on all proxies. Update the Prism plugin on the backends and the proxies together, and keep the backend ports firewalled so players can only connect through a proxy.
+
 This is the `config.yml` Paper writes on first start. Velocity writes the same file with only the keys it uses (`prism`, `server`, `geo`, `sessions.rejoin-grace`, `collectors.online` and `updates`):
 
 ```yaml
