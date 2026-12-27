@@ -144,9 +144,7 @@ function DailyEvents({
 	const series = (response?.series ?? []).map(({ group, values }) => ({
 		name: quits
 			? humanize(group.reason || "Unknown reason")
-			: [group.world, deathCauseLabel(group.damage_type || "Unknown cause")]
-					.filter(Boolean)
-					.join(" · "),
+			: deathCauseLabel(group.damage_type || "Unknown cause"),
 		values,
 	}))
 	// Added only once the previous answer has loaded, so a pending or failed one never blocks the chart.

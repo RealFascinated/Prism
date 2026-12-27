@@ -581,8 +581,7 @@ export function dailyServerEventTemplate(
 		metrics: [{ key: "value", aggregation: "count" }],
 		interval: "1d",
 		filters: [{ property: "server", op: "eq", value: serverId }],
-		group_by:
-			eventName === "player.quit" ? ["reason"] : ["world", "damage_type"],
+		group_by: eventName === "player.quit" ? ["reason"] : ["damage_type"],
 	}
 }
 

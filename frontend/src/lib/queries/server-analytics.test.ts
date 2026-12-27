@@ -379,7 +379,7 @@ describe("server detail queries", () => {
 			{ property: "server", op: "eq", value: paperId },
 		])
 		// regression: the Paper plugin names the cause damage_type
-		expect(death.group_by).toContain("damage_type")
+		expect(death.group_by).toEqual(["damage_type"])
 	})
 
 	test("a proxy has no backend telemetry; Paper and Folia do", () => {
