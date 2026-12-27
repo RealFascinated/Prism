@@ -284,6 +284,16 @@ class SessionReplayTests {
 			.containsExactly(new PartitionSegment("lobby-b", T0 + MINUTE, T0 + 4 * MINUTE));
 	}
 
+	@Test
+	void regressionActivityReportedOnQuitIsCounted() {
+		List<SessionInterval> sessions = replay(PLAYER_RULES, List.of(
+			join(T0, Map.of()),
+			heartbeat(T0 + 30 * SECOND, Map.of("window_ms", 30 * SECOND, "active_ms", 30 * SECOND)),
+			quit(T0 + 50 * SECOND, Map.of("window_ms", 20 * SECOND, "active_ms", 15 * SECOND))));
+		assertThat(sessions).singleElement()
+			.satisfies((session) -> assertThat(session.activeMs()).isEqualTo(45 * SECOND));
+	}
+
 	private static List<SessionInterval> replayStream(Stream stream, List<ReplayEvent> events) {
 		SessionReplay replay = new SessionReplay(lifecycleRules(stream), stream);
 		replay.feed(sorted(events));
