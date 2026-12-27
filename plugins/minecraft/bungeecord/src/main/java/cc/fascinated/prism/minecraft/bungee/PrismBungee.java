@@ -38,7 +38,6 @@ public final class PrismBungee extends Plugin {
 	private PluginRuntime<ProxyConfig> runtime;
 	private NetworkListener network;
 	private volatile ProxyOnlineCollector online;
-	private volatile boolean shuttingDown;
 	private UpdateService updates;
 
 	@Override
@@ -61,7 +60,7 @@ public final class PrismBungee extends Plugin {
 			COMMAND_NAME
 		);
 		runtime = new PluginRuntime<>(platform);
-		network = new NetworkListener(runtime, () -> shuttingDown, BedrockDetector.create(proxy.getPluginManager().getPlugin("floodgate") != null,
+		network = new NetworkListener(runtime, ProxyShutdown.detector(proxy), BedrockDetector.create(proxy.getPluginManager().getPlugin("floodgate") != null,
 			proxy.getPluginManager().getPlugin("Geyser-BungeeCord") != null, log),
 			task -> proxy.getScheduler().schedule(this, task, BRAND_WAIT.toMillis(), TimeUnit.MILLISECONDS));
 		proxy.registerChannel(ProxyLinkMessage.CHANNEL);
@@ -78,7 +77,6 @@ public final class PrismBungee extends Plugin {
 		if (runtime == null) {
 			return;
 		}
-		shuttingDown = true;
 		if (updates != null) {
 			updates.stop();
 		}

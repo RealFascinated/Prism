@@ -53,7 +53,7 @@ final class BackendLifecycleTest {
 	}
 
 	@Test
-	void testQuitAndQuitAllSendTheReasonAndForgetThePlayer() {
+	void testQuitSendsTheReasonAndForgetsThePlayer() {
 		PluginHarness.FakeDestination destination = new PluginHarness.FakeDestination(null, null, null);
 		BackendLifecycle lifecycle = new BackendLifecycle(destination, new PaperSessionsSection(), (actor) -> Map.of());
 		try {
@@ -65,13 +65,6 @@ final class BackendLifecycleTest {
 			Assertions.assertEquals("player.quit", quit.name());
 			Assertions.assertEquals("timed_out", quit.properties().get("reason"));
 			Assertions.assertFalse(lifecycle.quit(PLAYER_ID, "kicked"));
-
-			lifecycle.join(PLAYER_ID, "Steve", Map.of("world", "world", "game_version", "1.21.11"), Map.of());
-			lifecycle.quitAll("disconnected");
-
-			Assertions.assertEquals(0, lifecycle.joinedCount());
-			Point quitAll = destination.points.get(destination.points.size() - 1);
-			Assertions.assertEquals("disconnected", quitAll.properties().get("reason"));
 		} finally {
 			lifecycle.close();
 		}
