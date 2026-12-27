@@ -361,10 +361,14 @@ function MinecraftServerLinks({
 	const queryClient = useQueryClient()
 	const { data } = useSuspenseQuery(minecraftServersQuery(projectId, false))
 	const { serverId } = useParams({ strict: false })
+	// The dropped order is shown from the drop until the save settles, so the rows never
+	// snap back while the server list is still being reloaded.
+	const [pendingOrder, setPendingOrder] = useState<string[]>()
 	const reorder = useMutation({
 		mutationFn: (serverIds: string[]) =>
 			reorderMinecraftServers(queryClient, projectId, serverIds),
 		onError: () => toast.error("Couldn't save the server order. Try again."),
+		onSettled: () => setPendingOrder(undefined),
 	})
 	const sensors = useSensors(
 		useSensor(MouseSensor, {
@@ -393,7 +397,14 @@ function MinecraftServerLinks({
 		names.add(server.name)
 	}
 
-	const serverIds = servers.map((server) => server.id)
+	const serversById = new Map(servers.map((server) => [server.id, server]))
+	const displayedServers = pendingOrder
+		? pendingOrder.flatMap((pendingId) => {
+				const server = serversById.get(pendingId)
+				return server ? [server] : []
+			})
+		: servers
+	const serverIds = displayedServers.map((server) => server.id)
 
 	const handleDragEnd = ({ active, over }: DragEndEvent) => {
 		suppressClickRef.current = true
@@ -405,7 +416,9 @@ function MinecraftServerLinks({
 		}
 		const fromIndex = serverIds.indexOf(String(active.id))
 		const toIndex = serverIds.indexOf(String(over.id))
-		reorder.mutate(arrayMove(serverIds, fromIndex, toIndex))
+		const reorderedIds = arrayMove(serverIds, fromIndex, toIndex)
+		setPendingOrder(reorderedIds)
+		reorder.mutate(reorderedIds)
 	}
 
 	return (
@@ -427,7 +440,7 @@ function MinecraftServerLinks({
 						}
 					}}
 				>
-					{servers.map((server) => {
+					{displayedServers.map((server) => {
 						const label = duplicates.has(server.name)
 							? `${server.name} · ${shortId(server.id)}`
 							: server.name

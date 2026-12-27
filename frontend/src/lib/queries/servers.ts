@@ -106,33 +106,10 @@ export async function setMinecraftServerArchived(
 }
 
 /**
- * Places the listed servers into the slots the listed servers already hold, in the listed order,
- * so unlisted servers keep their place in the list.
+ * Saves the display order of the active servers, then reloads the lists. The caller shows the new
+ * order itself until this resolves, because the reload is what brings the cache in line.
  *
- * @param servers the cached active list
- * @param serverIds the ids to reorder, in their new order
- */
-export function applyServerOrder(
-	servers: MinecraftServer[],
-	serverIds: string[]
-): MinecraftServer[] {
-	const listedIds = new Set(serverIds)
-	const serversById = new Map(servers.map((server) => [server.id, server]))
-	const reordered = serverIds.flatMap((serverId) => {
-		const server = serversById.get(serverId)
-		return server ? [server] : []
-	})
-	let nextSlot = 0
-	return servers.map((server) =>
-		listedIds.has(server.id) ? reordered[nextSlot++] : server
-	)
-}
-
-/**
- * Saves the display order of the active servers. The list is updated at once and restored if the
- * save fails; the lists are reloaded afterwards either way.
- *
- * @param queryClient the cache the active list is read from and written to
+ * @param queryClient reloads both server lists after the save
  * @param projectId the project from the route
  * @param serverIds the listed server ids in their new order
  */
@@ -141,11 +118,6 @@ export async function reorderMinecraftServers(
 	projectId: string,
 	serverIds: string[]
 ): Promise<void> {
-	const queryKey = queryKeys.minecraftServers(projectId, false)
-	const previous = queryClient.getQueryData<MinecraftServer[]>(queryKey)
-	queryClient.setQueryData<MinecraftServer[]>(queryKey, (current) =>
-		current ? applyServerOrder(current, serverIds) : current
-	)
 	try {
 		requireOk(
 			await api.PUT("/api/v1/projects/{projectId}/minecraft/servers/order", {
@@ -153,11 +125,6 @@ export async function reorderMinecraftServers(
 				body: { server_ids: serverIds },
 			})
 		)
-	} catch (error) {
-		if (previous) {
-			queryClient.setQueryData(queryKey, previous)
-		}
-		throw error
 	} finally {
 		await invalidateServerLists(queryClient, projectId)
 	}
