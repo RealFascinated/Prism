@@ -26,12 +26,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerKickEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
 import org.bukkit.inventory.ItemStack;
 import org.junit.jupiter.api.AfterEach;
@@ -89,6 +92,16 @@ final class PaperListenersTest {
 		assertEquals(actor(player), quit.actor());
 		assertEquals("backend", quit.properties().get("layer"));
 		assertEquals("disconnected", quit.properties().get("reason"));
+	}
+
+	@Test
+	void regressionAKeepAliveTimeoutKickIsReportedAsTimedOut() throws IOException {
+		PlayerMock player = joinPlayer(false);
+
+		player.kick(Component.translatable("disconnect.timeout"), PlayerKickEvent.Cause.TIMEOUT);
+		server.getPluginManager().callEvent(new PlayerQuitEvent(player, Component.empty(), PlayerQuitEvent.QuitReason.KICKED));
+
+		assertEquals("timed_out", event("player.quit").properties().get("reason"));
 	}
 
 	@Test

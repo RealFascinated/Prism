@@ -20,14 +20,17 @@ import cc.fascinated.prism.minecraft.paper.scheduler.ServerTasks;
 import java.net.InetSocketAddress;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerKickEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
 /**
@@ -50,6 +53,9 @@ public final class PlayerListener implements Listener {
 
 	/** The entry connection of each joined player, so its record is forgotten when the player quits. */
 	private final Map<UUID, UUID> connectionIds = new ConcurrentHashMap<>();
+
+	/** Players whose kick was a timeout, because their quit only says they were kicked. */
+	private final Set<UUID> timedOutPlayers = ConcurrentHashMap.newKeySet();
 
 	/**
 	 * Creates the listener.
@@ -94,6 +100,19 @@ public final class PlayerListener implements Listener {
 	}
 
 	/**
+	 * Remembers a kick for timing out, such as an unanswered keepalive, so the quit that follows reports it as one. Runs
+	 * last so a kick another plugin cancels is not remembered.
+	 *
+	 * @param event the kick
+	 */
+	@EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+	public void onPlayerKick(PlayerKickEvent event) {
+		if (event.getCause() == PlayerKickEvent.Cause.TIMEOUT) {
+			timedOutPlayers.add(event.getPlayer().getUniqueId());
+		}
+	}
+
+	/**
 	 * Sends {@code player.quit} with the reason the server gave, and forgets the player's entry connection.
 	 *
 	 * @param event the quit
@@ -102,13 +121,14 @@ public final class PlayerListener implements Listener {
 	public void onPlayerQuit(PlayerQuitEvent event) {
 		Player player = event.getPlayer();
 		pingCollector.forget(player.getUniqueId());
+		boolean timedOut = timedOutPlayers.remove(player.getUniqueId());
 		UUID connectionId = connectionIds.remove(player.getUniqueId());
 		if (connectionId != null) {
 			runtime.connectionClosed(connectionId);
 		}
 		BackendLifecycle lifecycle = runtime.backendLifecycle();
 		if (lifecycle != null) {
-			lifecycle.quit(player.getUniqueId(), quitReason(event.getReason()));
+			lifecycle.quit(player.getUniqueId(), timedOut ? "timed_out" : quitReason(event.getReason()));
 		}
 	}
 
