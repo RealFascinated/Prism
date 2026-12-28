@@ -31,7 +31,8 @@ defaults:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # Only master pushes use the self-hosted runner: pull requests and release tags stay on GitHub's.
+    runs-on: ${{ github.ref == 'refs/heads/master' && 'prism' || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
