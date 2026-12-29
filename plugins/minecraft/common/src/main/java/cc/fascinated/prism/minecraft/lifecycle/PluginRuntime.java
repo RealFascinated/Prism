@@ -270,7 +270,7 @@ public final class PluginRuntime<T extends ConfigRoot> {
 	}
 
 	/**
-	 * Records a downloaded update that applies on the next restart. Admins hear about it once, when it is recorded.
+	 * Records a downloaded update that applies on the next restart. The console logs it once, when it is recorded.
 	 *
 	 * @param version the version that was downloaded and verified
 	 */

@@ -84,19 +84,15 @@ public final class AdminNotifier {
 	}
 
 	/**
-	 * Returns the line an admin sees on joining: the fault that needs action, otherwise a downloaded update waiting for
-	 * a restart, otherwise nothing.
+	 * Returns the line an admin sees on joining: the fault that needs action, otherwise nothing. A downloaded update is
+	 * not announced in game; it shows in the status command and the console.
 	 *
 	 * @param status the current status
 	 * @return the notice, empty when there is nothing to act on
 	 */
 	public Optional<Component> joinMessage(PluginStatus status) {
 		PluginFault current = currentFault(status);
-		if (current != null) {
-			return Optional.of(notice(current));
-		}
-		String readyUpdate = status.readyUpdateVersion();
-		return readyUpdate == null ? Optional.empty() : Optional.of(Messages.info(updateNotice(readyUpdate)));
+		return current == null ? Optional.empty() : Optional.of(notice(current));
 	}
 
 	/**

@@ -42,10 +42,10 @@ Run a Paper or Velocity server by hand against the built jars. The `test-server/
 ```bash
 ./gradlew build
 mkdir -p test-server/paper/plugins
-cp paper/build/libs/paper-0.1.8-all.jar test-server/paper/plugins/
+cp paper/build/libs/paper-0.1.9-all.jar test-server/paper/plugins/
 ```
 
-Place a Paper server jar in `test-server/paper/` and start it there with `java -jar paper.jar nogui`. Velocity works the same way with `test-server/velocity/plugins/` and `velocity-0.1.8-all.jar`. Delete a server's `logs/` and world folders to reset it.
+Place a Paper server jar in `test-server/paper/` and start it there with `java -jar paper.jar nogui`. Velocity works the same way with `test-server/velocity/plugins/` and `velocity-0.1.9-all.jar`. Delete a server's `logs/` and world folders to reset it.
 
 ## Configuration
 
@@ -145,7 +145,7 @@ Each check asks `prism.url` for the signed release and only accepts a jar whose 
 - **Paper and Folia:** the verified jar goes into the server's `plugins/update` folder, and Paper swaps it in on the next start. Paper only does this for the jar it loads from `plugins/`; a copy it made in `plugins/.paper-remapped` is refused with a console warning.
 - **Velocity and BungeeCord:** a running proxy cannot replace its own jar. Prism copies the verified jar beside it and swaps the copy in while the proxy shuts down, so the next start runs the new version. If the swap fails (for example, Windows keeps the jar locked), the console warning names the copied file: copy it over the Prism jar by hand before the next start.
 
-Prism never restarts the server itself. Until the restart, the admin notice and the status command show `Update: ready vX` (`/prism status` on Paper, `/prismv status` on Velocity, `/prismb status` on BungeeCord).
+Prism never restarts the server itself. Until the restart, the status command shows `Update: ready vX`, and the console logs the downloaded version once (`/prism status` on Paper, `/prismv status` on Velocity, `/prismb status` on BungeeCord).
 
 The `server.id` line is written on first start and is unique to that installation. Never copy it to another server; delete the line and restart to get a new ID.
 
