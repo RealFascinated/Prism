@@ -9,8 +9,6 @@ import cc.fascinated.prism.tenancy.project.repository.ProjectDataRepository;
 import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -84,13 +82,13 @@ public class ProjectCleanupService {
 			return;
 		}
 		actorMaintenance.fence(projectId, requestedAt.get());
-		eventMaintenance.deleteProjectRows(projectId);
-		List<String> remaining = eventMaintenance.tablesWithRows(projectId);
-		if (!remaining.isEmpty()) {
-			throw new IllegalStateException("Project " + projectId + " still has rows in " + remaining);
-		}
+		deleteStoredRows(projectId);
 		iconService.deleteObject(projectId);
-		projectRepository.deleteRequestedProject(projectId);
+		transactionTemplate.executeWithoutResult((status) -> {
+			projectDataRepository.deleteActorTiles(projectId);
+			projectDataRepository.deleteLiveSessions(projectId);
+			projectRepository.deleteRequestedProject(projectId);
+		});
 	}
 
 	/**
@@ -110,11 +108,7 @@ public class ProjectCleanupService {
 			return;
 		}
 		actorMaintenance.fence(projectId);
-		eventMaintenance.deleteProjectRows(projectId);
-		List<String> remaining = eventMaintenance.tablesWithRows(projectId);
-		if (!remaining.isEmpty()) {
-			throw new IllegalStateException("Project " + projectId + " still has rows in " + remaining);
-		}
+		deleteStoredRows(projectId);
 		usageCounters.forgetProject(projectId);
 		transactionTemplate.executeWithoutResult((status) -> {
 			projectDataRepository.deleteEventDefinitions(projectId);
@@ -122,7 +116,8 @@ public class ProjectCleanupService {
 			projectDataRepository.deleteMetricKinds(projectId);
 			projectDataRepository.deleteUsage(projectId);
 			projectDataRepository.deleteActorTraits(projectId);
-			projectDataRepository.deleteOpenActors(projectId);
+			projectDataRepository.deleteActorTiles(projectId);
+			projectDataRepository.deleteLiveSessions(projectId);
 			projectDataRepository.resetActorKindBuildState(projectId);
 			projectDataRepository.resetRegistryWatermark(projectId);
 		});
@@ -143,8 +138,8 @@ public class ProjectCleanupService {
 	/**
 	 * Applies the project's current retention to its stored events and actor data. The project is fenced for the whole
 	 * change, so ingest and publication wait. Expired rows are removed first, so a retention increase never brings back
-	 * rows the old retention dropped. The session versions are then rebuilt by a staged revision, which the build
-	 * publishes and which replays only retained input. Reading the value at run time means a burst of changes converges
+	 * rows the old retention dropped. The sessions and summaries are then rebuilt by a staged revision, which
+	 * replays only retained input. Reading the value at run time means a burst of changes converges
 	 * on the latest one. A project that no longer exists is skipped.
 	 *
 	 * @param projectId the project
@@ -156,10 +151,16 @@ public class ProjectCleanupService {
 			eventMaintenance.removeExpired(projectId, retentionDays, nowMillis);
 			firstTouchMaintenance.reconcileRetention(projectId, retentionDays);
 			eventMaintenance.updateRetention(projectId, retentionDays);
-			actorMaintenance.reconcileActorDay(projectId, retentionDays,
-				LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC));
 			actorMaintenance.stageRebuild(projectId);
 			actorMaintenance.unfence(projectId);
 		});
+	}
+
+	private void deleteStoredRows(UUID projectId) {
+		eventMaintenance.deleteProjectRows(projectId);
+		List<String> remaining = eventMaintenance.tablesWithRows(projectId);
+		if (!remaining.isEmpty()) {
+			throw new IllegalStateException("Project " + projectId + " still has rows in " + remaining);
+		}
 	}
 }

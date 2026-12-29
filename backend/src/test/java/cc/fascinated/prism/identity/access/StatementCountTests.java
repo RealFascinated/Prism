@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IntegrationTestBase;
+import jakarta.servlet.Filter;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.util.List;
@@ -14,18 +15,22 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.Ordered;
 import org.springframework.jdbc.datasource.DelegatingDataSource;
 
 /**
  * Pins how many Postgres statements an authenticated request costs, counted at the JDBC connection so Spring Session
- * and Hibernate are both included.
+ * and Hibernate are both included. Only statements of the thread that serves a request count, as schedulers and flushes run
+ * statements of their own at any time.
  */
 @Import(StatementCountTests.CountingDataSourceConfiguration.class)
 class StatementCountTests extends IntegrationTestBase {
 
 	private static final List<String> STATEMENTS = new CopyOnWriteArrayList<>();
+	private static final ThreadLocal<Boolean> SERVING_REQUEST = ThreadLocal.withInitial(() -> false);
 
 	@TestConfiguration(proxyBeanMethods = false)
 	static class CountingDataSourceConfiguration {
@@ -48,10 +53,24 @@ class StatementCountTests extends IntegrationTestBase {
 			};
 		}
 
+		@Bean
+		FilterRegistrationBean<Filter> requestThreadMarker() {
+			FilterRegistrationBean<Filter> marker = new FilterRegistrationBean<>((request, response, chain) -> {
+				SERVING_REQUEST.set(true);
+				try {
+					chain.doFilter(request, response);
+				} finally {
+					SERVING_REQUEST.remove();
+				}
+			});
+			marker.setOrder(Ordered.HIGHEST_PRECEDENCE);
+			return marker;
+		}
+
 		private static Connection counting(Connection connection) {
 			return (Connection) Proxy.newProxyInstance(Connection.class.getClassLoader(),
 				new Class<?>[] {Connection.class}, (proxy, method, arguments) -> {
-					if (method.getName().equals("prepareStatement")) {
+					if (method.getName().equals("prepareStatement") && SERVING_REQUEST.get()) {
 						STATEMENTS.add((String) arguments[0]);
 					}
 					try {
@@ -77,7 +96,7 @@ class StatementCountTests extends IntegrationTestBase {
 		STATEMENTS.clear();
 		Reply reply = owner.client().get(path);
 		assertThat(reply.status()).isEqualTo(200);
-		return STATEMENTS.stream().filter((sql) -> !sql.toLowerCase().contains("project_usage")).toList();
+		return List.copyOf(STATEMENTS);
 	}
 
 	@Test

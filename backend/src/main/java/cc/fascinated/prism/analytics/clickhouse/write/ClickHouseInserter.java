@@ -22,19 +22,15 @@ import org.springframework.stereotype.Component;
 
 /**
  * Runs every insert the application sends to ClickHouse, so the settings, the timeout and the failure mapping exist
- * once. {@link #insertGroup} writes the ingest tables as one synchronous block and returns when the rows are stored;
- * {@link #insertDurably} goes through ClickHouse's short async buffer for small rows that many callers write, and
- * {@link #insertBuffered} through its long one for rows that may be acknowledged before they are stored.
+ * once. {@link #insertGroup} writes one synchronous block and returns when the rows are stored; {@link #insertBuffered}
+ * goes through ClickHouse's async buffer, for rows that may be acknowledged before they are stored.
  */
 @Component
 public class ClickHouseInserter {
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(ClickHouseInserter.class);
 
-	private static final String DURABLE_INSERT_BUSY_TIMEOUT_MILLIS = "25";
 	private static final String BUFFERED_INSERT_MAX_QUERY_NUMBER = "100000";
-	private static final String INGEST_UNAVAILABLE = "ingest_unavailable";
-	private static final String INGEST_DETAIL = "The data could not be saved. Try again with the same batch_id.";
 
 	private final Client client;
 	private final ClickHouseMetrics metrics;
@@ -51,54 +47,22 @@ public class ClickHouseInserter {
 	}
 
 	/**
-	 * Writes the rows of several requests into a table as one block in one synchronous insert, and returns when
+	 * Writes rows into a table as one block in one synchronous insert, and returns when
 	 * ClickHouse has stored them and refreshed the tables that depend on it. Replaying the same
 	 * {@code deduplicationToken} into the same table, also after the first attempt failed half way, stores nothing
 	 * twice, in the dependent tables too.
 	 *
 	 * @param table              the table to insert into
-	 * @param format             the encoding of every chunk
-	 * @param columns            the columns the rows carry, in order, for {@code RowBinary}; ignored for text formats
-	 * @param chunks             the rows of each request, at least one
+	 * @param columns            the columns the rows carry, in order
+	 * @param rows               the rows as {@code RowBinary}
 	 * @param deduplicationToken value of {@code insert_deduplication_token}; empty for the default content check
 	 * @throws ApiException 503 {@code ingest_unavailable} when ClickHouse cannot take the insert, 503
 	 *                      {@code server_busy} when every ingest connection is in use
 	 */
-	public void insertGroup(String table, ClickHouseFormat format, List<String> columns, List<EncodedRows> chunks,
-		String deduplicationToken) {
-		DataStreamWriter writer = (output) -> {
-			for (EncodedRows chunk : chunks) {
-				output.write(chunk.bytes(), 0, chunk.length());
-			}
-		};
-		InsertSettings settings = settings(deduplicationToken);
-		if (format == ClickHouseFormat.RowBinary) {
-			settings.serverSetting("input_format_binary_read_json_as_string", "1");
-		}
-		execute(table, settings, (insertSettings) -> client.insert(table, columns, writer, format, insertSettings));
-	}
-
-	/**
-	 * Hands the rows to the async insert buffer and returns only after ClickHouse has flushed them into a part, so they
-	 * are stored and visible to later queries when this returns. For small rows that later inserts and reads depend on.
-	 * The buffer is held only for a short busy timeout, so concurrent callers still share a part instead of writing
-	 * one each, at the cost of up to that timeout of latency. Deduplicated like {@link #insertGroup}.
-	 *
-	 * @param table              the table to insert into
-	 * @param body               {@code JSONEachRow} rows as UTF-8 bytes, never empty
-	 * @param deduplicationToken value of {@code insert_deduplication_token}
-	 * @throws ApiException 503 {@code ingest_unavailable} when ClickHouse cannot take or flush the insert, 503
-	 *                      {@code server_busy} when every ingest connection is in use
-	 */
-	public void insertDurably(String table, byte[] body, String deduplicationToken) {
-		InsertSettings settings = settings(deduplicationToken)
-			.serverSetting("async_insert", "1")
-			.serverSetting("wait_for_async_insert", "1")
-			.serverSetting("async_insert_use_adaptive_busy_timeout", "0")
-			.serverSetting("async_insert_busy_timeout_ms", DURABLE_INSERT_BUSY_TIMEOUT_MILLIS)
-			.serverSetting("async_insert_deduplicate", "1");
-		execute(table, settings, (insertSettings) -> client.insert(table, new ByteArrayInputStream(body),
-			ClickHouseFormat.JSONEachRow, insertSettings));
+	public void insertGroup(String table, List<String> columns, EncodedRows rows, String deduplicationToken) {
+		DataStreamWriter writer = (output) -> output.write(rows.bytes(), 0, rows.length());
+		execute(table, settings(deduplicationToken),
+			(insertSettings) -> client.insert(table, columns, writer, ClickHouseFormat.RowBinary, insertSettings));
 	}
 
 	/**
@@ -139,14 +103,12 @@ public class ClickHouseInserter {
 		try {
 			call.start(settings).get().close();
 			metrics.stop(sample, ClickHouseMetrics.INSERT, true);
-		} catch (InterruptedException exception) {
-			metrics.stop(sample, ClickHouseMetrics.INSERT, false);
-			Thread.currentThread().interrupt();
-			throw ClickHouseFailures.serviceUnavailable(INGEST_UNAVAILABLE, INGEST_DETAIL, exception);
 		} catch (Exception exception) {
 			metrics.stop(sample, ClickHouseMetrics.INSERT, false);
-			throw ClickHouseFailures.toApiException(LOGGER, "ClickHouse ingest pool exhausted",
-				"ClickHouse insert into " + table + " failed", INGEST_UNAVAILABLE, INGEST_DETAIL, exception);
+			if (exception instanceof InterruptedException) {
+				Thread.currentThread().interrupt();
+			}
+			throw ClickHouseFailures.ingestUnavailable(LOGGER, "ClickHouse insert into " + table + " failed", exception);
 		}
 	}
 

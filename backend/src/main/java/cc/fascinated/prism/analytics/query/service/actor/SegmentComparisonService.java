@@ -1,32 +1,27 @@
 package cc.fascinated.prism.analytics.query.service.actor;
 
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
-import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseQuerySettings;
-import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorMetric;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorQueryCompiler;
-import cc.fascinated.prism.analytics.query.compiler.actor.ActorRequest;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorScan;
-import cc.fascinated.prism.analytics.query.compiler.actor.ActorStatement;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorSql;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorWindow;
 import cc.fascinated.prism.analytics.query.compiler.actor.segment.SegmentComparisonSql;
 import cc.fascinated.prism.analytics.query.compiler.actor.segment.SegmentCompiler;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryErrors;
-import cc.fascinated.prism.analytics.query.compiler.shared.server.ServerScopeResolver;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
-import cc.fascinated.prism.analytics.query.dto.actor.ActorCoverageResponse;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import cc.fascinated.prism.analytics.query.dto.QueryResponse;
 import cc.fascinated.prism.analytics.query.dto.segment.SegmentComparison;
 import cc.fascinated.prism.analytics.query.dto.segment.SegmentComparisonEvent;
 import cc.fascinated.prism.analytics.query.dto.segment.SegmentComparisonRequest;
+import cc.fascinated.prism.analytics.query.service.actor.ActorAnswerCoverageResolver.ActorAnswerCoverage;
 import cc.fascinated.prism.analytics.query.service.execution.ClickHouseRow;
 import cc.fascinated.prism.analytics.query.service.execution.QueryResult;
 import cc.fascinated.prism.analytics.query.service.execution.QueryRunner;
 import cc.fascinated.prism.common.time.UtcDays;
 import cc.fascinated.prism.common.validation.PropertyKeys;
 import cc.fascinated.prism.tenancy.project.model.ProjectView;
-import com.clickhouse.client.api.query.QuerySettings;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
@@ -42,39 +37,29 @@ import org.springframework.stereotype.Service;
 @Service
 public class SegmentComparisonService {
 
-	/** Longest property value a comparison may name, in characters. */
-	private static final int MAX_PROPERTY_VALUE_LENGTH = 256;
-
 	/** The two groups every comparison reports, in response order. */
 	private static final String MATCHED = "matched";
 	private static final String UNMATCHED = "unmatched";
 
 	private final ActorKindService actorKindService;
-	private final PackRegistry packRegistry;
 	private final QueryRunner queryRunner;
 	private final QueryProperties queryProperties;
 	private final ActorAnswerCoverageResolver coverageResolver;
-	private final ServerScopeResolver serverScopeResolver;
 
 	/**
 	 * Creates the service.
 	 *
 	 * @param actorKindService    reads the enabled kinds and their rules
-	 * @param packRegistry        supplies the project type's pack, which the plan is checked against
 	 * @param queryRunner         runs the compiled statement
 	 * @param queryProperties     the query limits
 	 * @param coverageResolver    pins the actor snapshot and reports the answer's coverage
-	 * @param serverScopeResolver resolves a {@code server_scope} to its server and the names routed to it
 	 */
-	public SegmentComparisonService(ActorKindService actorKindService, PackRegistry packRegistry, QueryRunner queryRunner,
-		QueryProperties queryProperties, ActorAnswerCoverageResolver coverageResolver,
-		ServerScopeResolver serverScopeResolver) {
+	public SegmentComparisonService(ActorKindService actorKindService, QueryRunner queryRunner,
+		QueryProperties queryProperties, ActorAnswerCoverageResolver coverageResolver) {
 		this.actorKindService = actorKindService;
-		this.packRegistry = packRegistry;
 		this.queryRunner = queryRunner;
 		this.queryProperties = queryProperties;
 		this.coverageResolver = coverageResolver;
-		this.serverScopeResolver = serverScopeResolver;
 	}
 
 	/**
@@ -110,29 +95,27 @@ public class SegmentComparisonService {
 		actorKindService.require(projectId, kindName);
 		LocalDate outcomeDay = baselineDay.plusDays(SegmentComparisonSql.OUTCOME_DAY_OFFSET);
 		ActorWindow window = new ActorWindow(baselineDay, outcomeDay);
-		ActorAnswerCoverageResolver.ActorAnswerCoverage answer = this.coverageResolver.resolve(projectId, project, kindName,
-			window, (rules) -> ActorQueryCompiler.plan(projectId, packRegistry.require(project.getType()), rules,
-				new ActorRequest(List.of(ActorMetric.DAU), null,
-					ActorPartitions.select(this.serverScopeResolver, projectId, rules, request), window, List.of(), null, null),
-				project.getRetentionDays(), this.queryProperties));
-		if (!answer.ready()) {
-			return response(window, startedAt, answer.response(),
-				new SegmentComparison(answer.status(), baselineDay.toString(), outcomeDay.toString(),
-					ActorRetentionService.DEFAULT_MINIMUM_COHORT, List.of()));
+		ActorAnswerCoverage answer = this.coverageResolver.resolve(project, kindName, window, ActorMetric.DAU, null, request);
+		String status = answer.status();
+		List<SegmentComparison.Group> groups = List.of();
+		if (answer.ready()) {
+			if (isFinal(outcomeDay, answer.scan())) {
+				groups = groups(this.queryRunner.run(SegmentComparisonSql.statement(answer.plan(), answer.scan(), baselineDay,
+					comparison.baseline(), comparison.split(), ActorSql.settings(this.queryProperties))));
+			} else {
+				status = "immature";
+			}
 		}
-		// The outcome day and its connected time are only final once the watermark has passed the day after the outcome.
-		if (answer.coverage().receiptUntil().isBefore(UtcDays.startOfDay(outcomeDay.plusDays(1)))) {
-			return response(window, startedAt, answer.response(),
-				new SegmentComparison("immature", baselineDay.toString(), outcomeDay.toString(),
-					ActorRetentionService.DEFAULT_MINIMUM_COHORT, List.of()));
-		}
-		ActorScan scan = answer.scan();
-		QuerySettings settings = ClickHouseQuerySettings.guardrails(this.queryProperties);
-		ActorStatement statement = SegmentComparisonSql.statement(answer.plan(), scan, baselineDay, comparison.baseline(),
-			comparison.split(), settings);
-		QueryResult<ClickHouseRow> rows = this.queryRunner.run(statement);
-		return response(window, startedAt, answer.response(), new SegmentComparison("ok", baselineDay.toString(),
-			outcomeDay.toString(), ActorRetentionService.DEFAULT_MINIMUM_COHORT, groups(rows)));
+		return answer.respond(startedAt).segmentComparison(new SegmentComparison(status, baselineDay.toString(),
+			outcomeDay.toString(), ActorRetentionService.DEFAULT_MINIMUM_COHORT, groups)).build();
+	}
+
+	/**
+	 * Tells whether the outcome day and its connected time can no longer change, which is so once the watermark has passed
+	 * the day.
+	 */
+	private static boolean isFinal(LocalDate outcomeDay, ActorScan scan) {
+		return !scan.receiptUntil().isBefore(UtcDays.startOfDay(outcomeDay.plusDays(1)));
 	}
 
 	/**
@@ -143,29 +126,19 @@ public class SegmentComparisonService {
 	 * @return the matched group, then the unmatched group
 	 */
 	private static List<SegmentComparison.Group> groups(QueryResult<ClickHouseRow> rows) {
-		int matchedColumn = rows.column("matched");
-		int sizeColumn = rows.column("size");
-		int returnedColumn = rows.column("returned");
-		int connectedColumn = rows.column("connected_total");
-		long matchedSize = 0;
-		long matchedReturned = 0;
-		long matchedConnected = 0;
-		long unmatchedSize = 0;
-		long unmatchedReturned = 0;
-		long unmatchedConnected = 0;
+		SegmentComparison.Group matched = group(MATCHED, 0, 0, 0);
+		SegmentComparison.Group unmatched = group(UNMATCHED, 0, 0, 0);
 		for (ClickHouseRow row : rows) {
-			if (row.getLong(matchedColumn) == 1L) {
-				matchedSize = row.getLong(sizeColumn);
-				matchedReturned = row.getLong(returnedColumn);
-				matchedConnected = row.getLong(connectedColumn);
+			boolean isMatched = row.getLong("matched") == 1L;
+			SegmentComparison.Group group = group(isMatched ? MATCHED : UNMATCHED, row.getLong("size"),
+				row.getLong("returned"), row.getLong("connected_total"));
+			if (isMatched) {
+				matched = group;
 			} else {
-				unmatchedSize = row.getLong(sizeColumn);
-				unmatchedReturned = row.getLong(returnedColumn);
-				unmatchedConnected = row.getLong(connectedColumn);
+				unmatched = group;
 			}
 		}
-		return List.of(group(MATCHED, matchedSize, matchedReturned, matchedConnected),
-			group(UNMATCHED, unmatchedSize, unmatchedReturned, unmatchedConnected));
+		return List.of(matched, unmatched);
 	}
 
 	/**
@@ -216,8 +189,8 @@ public class SegmentComparisonService {
 		if (!PropertyKeys.isValid(event.property(), SegmentCompiler.MAX_PROPERTY_KEY_LENGTH)) {
 			throw QueryErrors.invalid(field + ".property must be a key of letters, digits and underscores");
 		}
-		if (event.value().isEmpty() || event.value().length() > MAX_PROPERTY_VALUE_LENGTH) {
-			throw QueryErrors.invalid(field + ".value must be from 1 to " + MAX_PROPERTY_VALUE_LENGTH + " characters");
+		if (event.value().isEmpty() || event.value().length() > SegmentCompiler.MAX_VALUE_LENGTH) {
+			throw QueryErrors.invalid(field + ".value must be from 1 to " + SegmentCompiler.MAX_VALUE_LENGTH + " characters");
 		}
 	}
 
@@ -243,15 +216,5 @@ public class SegmentComparisonService {
 		if (request.sample() != null) {
 			throw QueryErrors.invalid("sample cannot be combined with segment_comparison");
 		}
-	}
-
-	/**
-	 * Builds the response, which carries the comparison in its own field and no series or table.
-	 */
-	private static QueryResponse response(ActorWindow window, long startedAt, ActorCoverageResponse coverage,
-		SegmentComparison comparison) {
-		long elapsedMs = (System.nanoTime() - startedAt) / 1_000_000;
-		return QueryResponse.forWindow(UtcDays.startOfDay(window.firstDay()), UtcDays.startOfDay(window.lastDay().plusDays(1)),
-			elapsedMs, coverage).segmentComparison(comparison).build();
 	}
 }

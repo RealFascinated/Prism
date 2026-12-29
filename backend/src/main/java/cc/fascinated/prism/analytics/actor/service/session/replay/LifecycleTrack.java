@@ -1,13 +1,13 @@
 package cc.fascinated.prism.analytics.actor.service.session.replay;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
-import cc.fascinated.prism.analytics.actor.service.session.SessionInterval;
-import cc.fascinated.prism.common.time.TimeRanges;
-import cc.fascinated.prism.analytics.actor.service.session.replay.ReplayEvent.Role;
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.CloseReason;
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.PartitionSegment;
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.Scope;
+import cc.fascinated.prism.analytics.actor.service.session.SessionInterval;
+import cc.fascinated.prism.analytics.actor.service.session.replay.ReplayEvent.Role;
 import cc.fascinated.prism.common.time.TimeRanges.Range;
+import cc.fascinated.prism.common.time.TimeRanges;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -19,7 +19,8 @@ import java.util.Map;
  * watermark after the idle timeout closes it, at its last event. On a stream that moves partitions several reporters
  * share one track, so an open connection belongs to the reporter of its last join and ignores the others' events. A
  * reporter whose connection a join displaced stays live until it quits or is silent for the idle timeout; its next
- * evidence after the owner quits continues the quit session from the quit, on that reporter's partition.
+ * evidence after the owner quits continues the quit session from the quit, on that reporter's partition. A grace or an
+ * activity window outside its allowed bounds counts as not sent.
  */
 final class LifecycleTrack {
 
@@ -32,6 +33,7 @@ final class LifecycleTrack {
 	private final Map<String, Displaced> displaced = new HashMap<>();
 	private Session open;
 	private Session pending;
+	private boolean awaitingJoin;
 	private long orphanQuits;
 	private long orphanEvidence;
 
@@ -44,6 +46,90 @@ final class LifecycleTrack {
 	LifecycleTrack(ActorRules.Stream stream, String partitionKey) {
 		this.stream = stream;
 		this.partitionKey = partitionKey;
+	}
+
+	/**
+	 * @return a track in the same state that can go on independently of this one
+	 */
+	LifecycleTrack copy() {
+		LifecycleTrack copy = new LifecycleTrack(stream, partitionKey);
+		copy.finalized.addAll(finalized);
+		copy.displaced.putAll(displaced);
+		copy.open = open == null ? null : new Session(open);
+		copy.pending = pending == null ? null : new Session(pending);
+		copy.awaitingJoin = awaitingJoin;
+		copy.orphanQuits = orphanQuits;
+		copy.orphanEvidence = orphanEvidence;
+		return copy;
+	}
+
+	/**
+	 * Finds when this track changes by itself: a silent connection goes idle, and a quit session closes for good.
+	 *
+	 * @param watermark the watermark the track was last closed at
+	 * @return the first watermark above it at which the sessions differ, or {@link Long#MAX_VALUE}
+	 */
+	long nextDeadline(long watermark) {
+		if (open != null) {
+			if (open.lastEventAt >= watermark) {
+				return watermark + 1;
+			}
+			return open.lastEventAt + SessionReplay.IDLE_TIMEOUT_MILLIS;
+		}
+		if (pending != null && watermark < pending.quitAt + pending.graceMillis) {
+			return pending.quitAt + pending.graceMillis;
+		}
+		return Long.MAX_VALUE;
+	}
+
+	/**
+	 * Finds the start of what later events can still change.
+	 *
+	 * @param at the time every earlier event was applied by
+	 * @return the start of the open session, or of a quit session that can still continue, or {@link Long#MAX_VALUE}
+	 */
+	long unsettledFrom(long at) {
+		if (open != null) {
+			return open.startAt;
+		}
+		boolean canContinue = pending != null && (at <= pending.quitAt + pending.graceMillis
+			|| displaced.values().stream().anyMatch((connection) -> connection.isLive(at)));
+		return canContinue ? pending.startAt : Long.MAX_VALUE;
+	}
+
+	/**
+	 * Lists the bounds of the closed sessions, including a quit session.
+	 *
+	 * @param bounds receives the start and end of each session
+	 */
+	void collectClosed(List<Range> bounds) {
+		finalized.forEach((session) -> bounds.add(new Range(session.startAt, session.endAt)));
+		if (pending != null) {
+			bounds.add(new Range(pending.startAt, pending.endAt));
+		}
+	}
+
+	/**
+	 * Takes out the closed sessions that ended before a time. A quit session taken this way must be settled; the track
+	 * then goes on ignoring evidence until the next join, as it would with the session in place.
+	 *
+	 * @param before the exclusive end of what is taken
+	 * @param taken receives the sessions
+	 */
+	void takeClosed(long before, List<SessionInterval> taken) {
+		finalized.removeIf((session) -> {
+			if (session.endAt >= before) {
+				return false;
+			}
+			taken.add(toInterval(session));
+			return true;
+		});
+		if (pending != null && pending.endAt < before) {
+			pending.closeReason = CloseReason.QUIT;
+			taken.add(toInterval(pending));
+			pending = null;
+			awaitingJoin = true;
+		}
 	}
 
 	/**
@@ -109,7 +195,7 @@ final class LifecycleTrack {
 		if (connection == null || event.role() == Role.QUIT || !connection.isLive(event.at())) {
 			return;
 		}
-		String destination = event.role() == Role.MOVE ? keyValue(event, stream.keys().partitionTo()) : null;
+		String destination = event.role() == Role.MOVE ? event.partitionTo() : null;
 		displaced.put(event.partitionKey(), new Displaced(event.at(), connection.graceMillis,
 			destination == null ? connection.partition : destination));
 	}
@@ -142,6 +228,7 @@ final class LifecycleTrack {
 			closeOpen(open.lastEventAt, idle ? CloseReason.IDLE : CloseReason.NEXT_JOIN);
 		}
 		displaced.remove(event.partitionKey());
+		awaitingJoin = false;
 		Session session;
 		if (pending != null && event.at() - pending.quitAt <= pending.graceMillis) {
 			session = pending;
@@ -158,7 +245,7 @@ final class LifecycleTrack {
 		session.graceMillis = grace;
 		session.segmentStart = event.at();
 		session.lastEventAt = event.at();
-		String partition = keyValue(event, stream.keys().partitionTo());
+		String partition = event.partitionTo();
 		openPartitionSegment(session, event.at(), partition);
 		open = session;
 	}
@@ -181,7 +268,7 @@ final class LifecycleTrack {
 	private void evidence(ReplayEvent event) {
 		if (open == null) {
 			orphanEvidence++;
-			if (pending != null) {
+			if (pending != null || awaitingJoin) {
 				return;
 			}
 			open = new Session(event.at(), true);
@@ -193,13 +280,8 @@ final class LifecycleTrack {
 		}
 		open.lastEventAt = event.at();
 		if (event.role() == Role.MOVE) {
-			String partition = keyValue(event, stream.keys().partitionTo());
-			if (stream.movesPartition() && partition == null) {
-				throw new IllegalStateException("Move event of stream " + stream.id() + " has no "
-					+ stream.keys().partitionTo());
-			}
 			closePartitionSegment(open, event.at());
-			openPartitionSegment(open, event.at(), partition);
+			openPartitionSegment(open, event.at(), event.partitionTo());
 		}
 		if (event.role() == Role.HEARTBEAT) {
 			recordActivity(event, open);
@@ -217,8 +299,7 @@ final class LifecycleTrack {
 
 	/**
 	 * Starts the stretch of a session on a partition. A session that opens with no known partition is recorded on
-	 * {@link #UNKNOWN_PARTITION}; a stream that moves partitions must name the destination of every move, which the
-	 * caller checks.
+	 * {@link #UNKNOWN_PARTITION}, and so is a move that names no destination.
 	 */
 	private void openPartitionSegment(Session session, long at, String partition) {
 		if (!stream.movesPartition()) {
@@ -240,30 +321,19 @@ final class LifecycleTrack {
 		if (window == null) {
 			return;
 		}
-		Number windowValue = number(event, window.windowKey());
-		Number activeValue = number(event, window.activeKey());
-		if (windowValue == null || activeValue == null) {
+		Long windowMillis = event.windowMillis();
+		Long activeMillis = event.activeMillis();
+		if (windowMillis == null || activeMillis == null || windowMillis > window.maxWindowMillis() || activeMillis < 0
+			|| activeMillis > windowMillis) {
 			return;
-		}
-		long windowMillis = windowValue.longValue();
-		long activeMillis = activeValue.longValue();
-		if (windowMillis < 0 || windowMillis > window.maxWindowMillis() || activeMillis < 0 || activeMillis > windowMillis) {
-			throw new IllegalArgumentException("activity window must hold an active duration no longer than the window");
 		}
 		long windowStart = event.at() - windowMillis;
 		session.activeRanges.add(new Range(windowStart, windowStart + activeMillis));
 	}
 
 	private long graceMillis(ReplayEvent event) {
-		Number grace = number(event, stream.keys().grace());
-		if (grace == null) {
-			return defaultGraceMillis();
-		}
-		long millis = grace.longValue();
-		if (millis < 0 || millis > stream.keys().maxGraceMillis()) {
-			throw new IllegalArgumentException("reconnect grace " + millis + " ms is outside the allowed range");
-		}
-		return millis;
+		Long grace = event.graceMillis();
+		return grace == null || grace < 0 || grace > stream.keys().maxGraceMillis() ? defaultGraceMillis() : grace;
 	}
 
 	private long defaultGraceMillis() {
@@ -275,28 +345,6 @@ final class LifecycleTrack {
 		return new SessionInterval(stream.id(), Scope.PARTITION, partitionKey, session.startAt, session.endAt, connected,
 			TimeRanges.intersect(session.activeRanges, connected), session.closeReason, session.leftCensored,
 			session.graceMillis, Map.of(), session.partitionSegments);
-	}
-
-	private static Number number(ReplayEvent event, String key) {
-		if (key == null) {
-			return null;
-		}
-		Object value = event.properties().get(key);
-		if (value == null) {
-			return null;
-		}
-		if (value instanceof Number number) {
-			return number;
-		}
-		throw new IllegalArgumentException("property " + key + " must be a number");
-	}
-
-	private static String keyValue(ReplayEvent event, String key) {
-		if (key == null) {
-			return null;
-		}
-		Object value = event.properties().get(key);
-		return value == null ? null : String.valueOf(value);
 	}
 
 	/**
@@ -337,6 +385,22 @@ final class LifecycleTrack {
 		private Session(long startAt, boolean leftCensored) {
 			this.startAt = startAt;
 			this.leftCensored = leftCensored;
+		}
+
+		private Session(Session source) {
+			this(source.startAt, source.leftCensored);
+			connectedRanges.addAll(source.connectedRanges);
+			activeRanges.addAll(source.activeRanges);
+			partitionSegments.addAll(source.partitionSegments);
+			reporter = source.reporter;
+			segmentPartition = source.segmentPartition;
+			partitionSegmentStart = source.partitionSegmentStart;
+			segmentStart = source.segmentStart;
+			lastEventAt = source.lastEventAt;
+			quitAt = source.quitAt;
+			endAt = source.endAt;
+			graceMillis = source.graceMillis;
+			closeReason = source.closeReason;
 		}
 	}
 }

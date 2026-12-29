@@ -1,14 +1,13 @@
 package cc.fascinated.prism.analytics.game.minecraft.server.service;
 
 import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftServerDeletionState;
-import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftServerRow;
+import cc.fascinated.prism.analytics.game.minecraft.server.model.ServerIngestState;
 import cc.fascinated.prism.analytics.game.minecraft.server.repository.MinecraftServerRepository;
 import cc.fascinated.prism.analytics.ingest.service.ManagedKeyRegistry;
 import cc.fascinated.prism.analytics.ingest.validation.RejectionCode;
 import cc.fascinated.prism.common.validation.UuidFormats;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -57,16 +56,17 @@ public class MinecraftServerRegistry implements ManagedKeyRegistry {
 		if (valuesById.isEmpty()) {
 			return refusals;
 		}
-		Map<UUID, MinecraftServerRow> servers = new HashMap<>();
-		List<MinecraftServerRow> rows = serverRepository.findIngestStates(projectId, valuesById.keySet());
-		rows.forEach((row) -> servers.put(row.getId().id(), row));
+		Map<UUID, ServerIngestState> servers = new HashMap<>();
+		for (ServerIngestState server : serverRepository.findIngestStates(projectId, valuesById.keySet())) {
+			servers.put(server.id(), server);
+		}
 		valuesById.forEach((id, value) -> {
-			MinecraftServerRow row = servers.get(id);
-			if (row == null) {
+			ServerIngestState server = servers.get(id);
+			if (server == null) {
 				refusals.put(value, RejectionCode.UNREGISTERED_MANAGED_VALUE);
-			} else if (row.getDeletionState() != MinecraftServerDeletionState.ACTIVE) {
+			} else if (server.deletionState() != MinecraftServerDeletionState.ACTIVE) {
 				refusals.put(value, RejectionCode.SERVER_DELETED);
-			} else if (row.getArchivedAt() != null) {
+			} else if (server.archived()) {
 				refusals.put(value, RejectionCode.UNREGISTERED_MANAGED_VALUE);
 			}
 		});

@@ -3,13 +3,10 @@ package cc.fascinated.prism.analytics.query.service.actor;
 import cc.fascinated.prism.analytics.actor.model.ActorTraitRow;
 import cc.fascinated.prism.analytics.actor.repository.ActorTraitRepository;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
-import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseQuerySettings;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorMetric;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorQueryCompiler;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorRequest;
-import cc.fascinated.prism.analytics.query.compiler.actor.session.ActorSessionSql;
-import cc.fascinated.prism.analytics.query.compiler.actor.ActorStatement;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorWindow;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryErrors;
 import cc.fascinated.prism.analytics.query.compiler.shared.server.ServerScopeResolver;
@@ -17,9 +14,7 @@ import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.analytics.query.dto.activity.PlaytimeRankingResponse;
 import cc.fascinated.prism.analytics.query.dto.activity.PlaytimeRankingRow;
 import cc.fascinated.prism.analytics.query.service.actor.ActorAnswerCoverageResolver.ActorAnswerCoverage;
-import cc.fascinated.prism.analytics.query.service.execution.ClickHouseRow;
-import cc.fascinated.prism.analytics.query.service.execution.QueryResult;
-import cc.fascinated.prism.analytics.query.service.execution.QueryRunner;
+import cc.fascinated.prism.analytics.query.service.actor.ActorPlaytimeReader.ActorPlaytime;
 import cc.fascinated.prism.identity.access.service.AccessService;
 import cc.fascinated.prism.identity.access.service.ProjectAccess;
 import cc.fascinated.prism.identity.access.service.ProjectPermission;
@@ -53,7 +48,7 @@ public class ActorRankingService {
 	private final AccessService accessService;
 	private final ActorKindService actorKindService;
 	private final PackRegistry packRegistry;
-	private final QueryRunner queryRunner;
+	private final ActorPlaytimeReader playtimeReader;
 	private final QueryProperties queryProperties;
 	private final ActorAnswerCoverageResolver coverageResolver;
 	private final ServerScopeResolver serverScopeResolver;
@@ -66,7 +61,7 @@ public class ActorRankingService {
 	 * @param accessService       checks the caller may view the project
 	 * @param actorKindService    reads the enabled kinds and their rules
 	 * @param packRegistry        supplies the project type's packs
-	 * @param queryRunner         runs the compiled statements
+	 * @param playtimeReader      adds up the sessions of the actors
 	 * @param queryProperties     the query limits
 	 * @param coverageResolver    pins the actor snapshot and reports the answer's coverage
 	 * @param serverScopeResolver resolves a server to its partition
@@ -74,12 +69,12 @@ public class ActorRankingService {
 	 * @param objectMapper        reads the snapshots' traits
 	 */
 	public ActorRankingService(AccessService accessService, ActorKindService actorKindService, PackRegistry packRegistry,
-		QueryRunner queryRunner, QueryProperties queryProperties, ActorAnswerCoverageResolver coverageResolver,
+		ActorPlaytimeReader playtimeReader, QueryProperties queryProperties, ActorAnswerCoverageResolver coverageResolver,
 		ServerScopeResolver serverScopeResolver, ActorTraitRepository actorTraitRepository, ObjectMapper objectMapper) {
 		this.accessService = accessService;
 		this.actorKindService = actorKindService;
 		this.packRegistry = packRegistry;
-		this.queryRunner = queryRunner;
+		this.playtimeReader = playtimeReader;
 		this.queryProperties = queryProperties;
 		this.coverageResolver = coverageResolver;
 		this.serverScopeResolver = serverScopeResolver;
@@ -110,7 +105,7 @@ public class ActorRankingService {
 		int rowLimit = rowLimit(limit, DEFAULT_LIMIT);
 		actorKindService.require(authorisedProjectId, kind);
 		ActorWindow window = ActorQueryService.windowOf(from, to);
-		ActorAnswerCoverage answer = coverageResolver.resolve(authorisedProjectId, project, kind, window,
+		ActorAnswerCoverage answer = coverageResolver.resolve(authorisedProjectId, kind, window,
 			(rules) -> ActorQueryCompiler.plan(authorisedProjectId, packRegistry.require(project.getType()), rules,
 				new ActorRequest(List.of(ActorMetric.SESSIONS), null,
 					ActorPartitions.selectServer(serverScopeResolver, authorisedProjectId, serverScope), window, List.of(), null,
@@ -119,19 +114,11 @@ public class ActorRankingService {
 		if (!answer.ready()) {
 			return new PlaytimeRankingResponse(answer.status(), answer.response(), null);
 		}
-		ActorStatement statement = ActorSessionSql.ranking(answer.plan(), answer.scan(), rowLimit,
-			ClickHouseQuerySettings.guardrails(queryProperties));
-		QueryResult<ClickHouseRow> records = queryRunner.run(statement);
-		int actorIdColumn = records.column("actor_id");
-		int sessions = records.column("sessions");
-		int connectedMs = records.column("connected_ms");
-		int activeMs = records.findColumn("active_ms");
-		Map<String, String> names = playerNames(authorisedProjectId, kind, records, actorIdColumn);
-		List<PlaytimeRankingRow> rows = records.stream().map((record) -> {
-			String actorId = record.getString(actorIdColumn);
-			return new PlaytimeRankingRow(actorId, names.get(actorId), record.getLong(sessions),
-				record.getLong(connectedMs), record.hasValue(activeMs) ? record.getLong(activeMs) : null);
-		}).toList();
+		List<ActorPlaytime> playtimes = playtimeReader.read(answer.plan(), answer.scan(), rowLimit);
+		Map<String, String> names = playerNames(authorisedProjectId, kind,
+			playtimes.stream().map(ActorPlaytime::actorId).toList());
+		List<PlaytimeRankingRow> rows = playtimes.stream().map((playtime) -> new PlaytimeRankingRow(playtime.actorId(),
+			names.get(playtime.actorId()), playtime.sessions(), playtime.connectedMs(), playtime.activeMs())).toList();
 		return new PlaytimeRankingResponse(answer.status(), answer.response(), rows);
 	}
 
@@ -156,18 +143,16 @@ public class ActorRankingService {
 	/**
 	 * Reads the names of the ranked actors from their latest snapshots, in one query.
 	 *
-	 * @param projectId     the authorised project
-	 * @param kind          the actor kind
-	 * @param records       the ranked rows
-	 * @param actorIdColumn the position of the actor id in the ranked rows
+	 * @param projectId the authorised project
+	 * @param kind      the actor kind
+	 * @param actorIds  the ranked actors
 	 * @return the name of each actor that has a {@code player_name} trait, keyed by actor id
 	 */
-	private Map<String, String> playerNames(UUID projectId, String kind, List<ClickHouseRow> records, int actorIdColumn) {
+	private Map<String, String> playerNames(UUID projectId, String kind, List<String> actorIds) {
 		Map<String, String> names = new HashMap<>();
-		if (records.isEmpty()) {
+		if (actorIds.isEmpty()) {
 			return names;
 		}
-		List<String> actorIds = records.stream().map((record) -> record.getString(actorIdColumn)).toList();
 		for (ActorTraitRow trait : actorTraitRepository.findByProjectIdAndActorKindAndActorIdIn(projectId, kind, actorIds)) {
 			JsonNode name = readTraits(trait.getTraits()).get(PLAYER_NAME_TRAIT);
 			if (name != null && name.isString()) {

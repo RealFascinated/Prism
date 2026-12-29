@@ -1,5 +1,7 @@
 # 11 · Coordinate builds, retention, reconciliation and deletion
 
+> Superseded on 2026-12-28: builds are scheduled and events are maintained by the actor engine described in [actor-engine.md](../../actor-engine.md). The text below is the original plan.
+
 ## Purpose
 
 Run the actor build on a schedule, shrink and extend retention safely, reconcile derived data and stop builds for deleted projects.

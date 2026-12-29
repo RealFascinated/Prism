@@ -2,31 +2,24 @@ package cc.fascinated.prism.analytics.query.service.actor;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
-import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseQuerySettings;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorMetric;
-import cc.fascinated.prism.analytics.query.compiler.actor.ActorQueryCompiler;
-import cc.fascinated.prism.analytics.query.compiler.actor.ActorRequest;
-import cc.fascinated.prism.analytics.query.compiler.actor.acquisition.ActorSampleSql;
-import cc.fascinated.prism.analytics.query.compiler.actor.ActorScan;
-import cc.fascinated.prism.analytics.query.compiler.actor.ActorStatement;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorSql;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorWindow;
+import cc.fascinated.prism.analytics.query.compiler.actor.acquisition.ActorSampleSql;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryErrors;
-import cc.fascinated.prism.analytics.query.compiler.shared.server.ServerScopeResolver;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
-import cc.fascinated.prism.analytics.query.dto.actor.ActorCoverageResponse;
-import cc.fascinated.prism.analytics.query.dto.actor.ActorSample;
-import cc.fascinated.prism.analytics.query.dto.actor.ActorSample.ActorSampleGroup;
-import cc.fascinated.prism.analytics.query.dto.actor.ActorSampleRequest;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import cc.fascinated.prism.analytics.query.dto.QueryResponse;
+import cc.fascinated.prism.analytics.query.dto.actor.ActorSample.ActorSampleGroup;
+import cc.fascinated.prism.analytics.query.dto.actor.ActorSample;
+import cc.fascinated.prism.analytics.query.dto.actor.ActorSampleRequest;
+import cc.fascinated.prism.analytics.query.service.actor.ActorAnswerCoverageResolver.ActorAnswerCoverage;
 import cc.fascinated.prism.analytics.query.service.execution.ClickHouseRow;
 import cc.fascinated.prism.analytics.query.service.execution.QueryResult;
 import cc.fascinated.prism.analytics.query.service.execution.QueryRunner;
-import cc.fascinated.prism.common.time.UtcDays;
 import cc.fascinated.prism.tenancy.project.model.ProjectView;
-import com.clickhouse.client.api.query.QuerySettings;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -49,17 +42,14 @@ public class ActorSampleService {
 	private final QueryRunner queryRunner;
 	private final QueryProperties queryProperties;
 	private final ActorAnswerCoverageResolver coverageResolver;
-	private final ServerScopeResolver serverScopeResolver;
 
 	public ActorSampleService(ActorKindService actorKindService, PackRegistry packRegistry, QueryRunner queryRunner,
-		QueryProperties queryProperties, ActorAnswerCoverageResolver coverageResolver,
-		ServerScopeResolver serverScopeResolver) {
+		QueryProperties queryProperties, ActorAnswerCoverageResolver coverageResolver) {
 		this.actorKindService = actorKindService;
 		this.packRegistry = packRegistry;
 		this.queryRunner = queryRunner;
 		this.queryProperties = queryProperties;
 		this.coverageResolver = coverageResolver;
-		this.serverScopeResolver = serverScopeResolver;
 	}
 
 	/**
@@ -87,24 +77,18 @@ public class ActorSampleService {
 		rejectOtherFields(request);
 		ActorSampleRequest sample = request.sample();
 		ActorRules rules = actorKindService.require(projectId, kindName);
-		ProjectPack pack = packRegistry.require(project.getType());
-		requireNumericProperty(pack, sample);
+		requireNumericProperty(packRegistry.require(project.getType()), sample);
 		requireAcquisitionDimension(rules, sample.acquisitionDimension());
 		ActorWindow window = ActorQueryService.window(request);
 		ActorRequestFields.requireSpan(window, queryProperties.maxDistributionDays(), "a sample");
-		ActorAnswerCoverageResolver.ActorAnswerCoverage answer = this.coverageResolver.resolve(projectId, project, kindName,
-			window, (snapshotRules) -> ActorQueryCompiler.plan(projectId, pack, snapshotRules,
-				new ActorRequest(List.of(ActorMetric.SESSIONS), null, ActorPartitions.select(this.serverScopeResolver,
-					projectId, snapshotRules, request), window, List.of(), null, null),
-				project.getRetentionDays(), queryProperties));
+		ActorAnswerCoverage answer = this.coverageResolver.resolve(project, kindName, window, ActorMetric.SESSIONS, null,
+			request);
 		if (!answer.ready()) {
-			return response(window, startedAt, answer.response(), emptySample(sample, answer.status()));
+			return respond(answer, startedAt, sample, List.of(), false);
 		}
-		ActorScan scan = answer.scan();
-		QuerySettings settings = ClickHouseQuerySettings.guardrails(this.queryProperties);
-		ActorStatement statement = ActorSampleSql.statement(sample.eventName(), sample.property(),
-			sample.acquisitionDimension(), queryProperties.maxGroups(), answer.plan(), scan, settings);
-		QueryResult<ClickHouseRow> rows = this.queryRunner.run(statement);
+		QueryResult<ClickHouseRow> rows = this.queryRunner.run(ActorSampleSql.statement(sample.eventName(),
+			sample.property(), sample.acquisitionDimension(), queryProperties.maxGroups(), answer.plan(), answer.scan(),
+			ActorSql.settings(this.queryProperties)));
 		int groupKnown = rows.column("group_known");
 		int groupValue = rows.column("group_value");
 		int actors = rows.column("actors");
@@ -119,8 +103,7 @@ public class ActorSampleService {
 				row.getDouble(p95)));
 		}
 		boolean truncated = !rows.isEmpty() && rows.getFirst().getLong(totalGroups) > groups.size();
-		return response(window, startedAt, answer.response(), new ActorSample("ok", sample.eventName(), sample.property(),
-			sample.acquisitionDimension(), groups, truncated));
+		return respond(answer, startedAt, sample, groups, truncated);
 	}
 
 	/**
@@ -176,20 +159,9 @@ public class ActorSampleService {
 		}
 	}
 
-	/**
-	 * @return a sample with no groups, for a snapshot that cannot answer yet
-	 */
-	private static ActorSample emptySample(ActorSampleRequest sample, String status) {
-		return new ActorSample(status, sample.eventName(), sample.property(), sample.acquisitionDimension(), List.of(), false);
-	}
-
-	/**
-	 * Builds the response. The sample travels in its own field; the other answer fields stay empty.
-	 */
-	private static QueryResponse response(ActorWindow window, long startedAt, ActorCoverageResponse coverage,
-		ActorSample sample) {
-		long elapsedMs = (System.nanoTime() - startedAt) / 1_000_000;
-		return QueryResponse.forWindow(UtcDays.startOfDay(window.firstDay()), UtcDays.startOfDay(window.lastDay().plusDays(1)),
-			elapsedMs, coverage).sample(sample).build();
+	private static QueryResponse respond(ActorAnswerCoverage answer, long startedAt, ActorSampleRequest sample,
+		List<ActorSampleGroup> groups, boolean truncated) {
+		return answer.respond(startedAt).sample(new ActorSample(answer.status(), sample.eventName(), sample.property(),
+			sample.acquisitionDimension(), groups, truncated)).build();
 	}
 }

@@ -18,44 +18,19 @@ import org.springframework.data.repository.query.Param;
  * Reads and writes {@code minecraft_servers}. Every query is scoped by project, so a name is only ever matched inside the
  * project that sent it.
  */
-public interface MinecraftServerRepository extends JpaRepository<MinecraftServerRow, MinecraftServerId> {
+public interface MinecraftServerRepository
+	extends JpaRepository<MinecraftServerRow, MinecraftServerId>, ServerIngestLookup {
 
 	/**
-	 * Lists the IDs of a project's servers linked to a proxy backend name. Archived servers are included so that their
-	 * history stays attributed.
+	 * Lists every name a proxy uses for a server of a project, archived servers included so that their history stays
+	 * attributed. A name has one row per server linked to it, so callers keep only names with exactly one.
 	 *
 	 * @param projectId the project
-	 * @param proxyBackend the backend name the proxy uses
-	 * @return the matching server IDs, empty when none is linked to the name
-	 */
-	@Query("SELECT s.id.id FROM MinecraftServerRow s WHERE s.id.projectId = :projectId AND s.proxyBackend = :proxyBackend")
-	List<UUID> findIdsByProxyBackend(@Param("projectId") UUID projectId, @Param("proxyBackend") String proxyBackend);
-
-	/**
-	 * Lists the linked server IDs of several proxy backend names of a project in one query. A name is included once for
-	 * each server that links to it, so callers keep only names with exactly one row. Archived servers are included so that
-	 * their history stays attributed.
-	 *
-	 * @param projectId the project
-	 * @param proxyBackends the backend names the proxy uses
-	 * @return one {@code [proxyBackend, serverId]} row per server linked to each requested name
+	 * @return one {@code [proxyBackend, serverId]} row per linked server
 	 */
 	@Query("SELECT s.proxyBackend, s.id.id FROM MinecraftServerRow s WHERE s.id.projectId = :projectId "
-		+ "AND s.proxyBackend IN :proxyBackends")
-	List<Object[]> findProxyBackendIds(@Param("projectId") UUID projectId,
-		@Param("proxyBackends") Collection<String> proxyBackends);
-
-	/**
-	 * Returns the servers among the given IDs that ingest checks, in one lookup. Ingest needs the archive and deletion
-	 * state of each, so an ID that is absent from the result is not a server of the project.
-	 *
-	 * @param projectId the project
-	 * @param serverIds the server IDs to check
-	 * @return the matching servers, a subset of the given IDs
-	 */
-	@Query("SELECT s FROM MinecraftServerRow s WHERE s.id.projectId = :projectId AND s.id.id IN :serverIds")
-	List<MinecraftServerRow> findIngestStates(@Param("projectId") UUID projectId,
-		@Param("serverIds") Collection<UUID> serverIds);
+		+ "AND s.proxyBackend IS NOT NULL")
+	List<Object[]> findAllProxyBackendIds(@Param("projectId") UUID projectId);
 
 	/**
 	 * Lists a project's servers in their saved order, either the active ones or the archived ones. Ties in position fall

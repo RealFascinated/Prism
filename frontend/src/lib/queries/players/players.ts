@@ -3,7 +3,7 @@ import { queryOptions } from "@tanstack/react-query"
 import type { components } from "@/api/schema"
 import { type TimeRange, unitMs } from "@/lib/format/time-range"
 import {
-	fetchGameAnalytics,
+	loadGameAnalytics,
 	type GameAnalyticsRequest,
 	type GameAnalyticsResponse,
 } from "@/lib/queries/games/game-analytics"
@@ -182,11 +182,11 @@ export function playerQuery(
 			template,
 			range,
 		}),
-		queryFn: ({ signal }) =>
-			fetchGameAnalytics(
+		queryFn: (context) =>
+			loadGameAnalytics(
 				projectId,
 				withInstants(template, range, new Date()),
-				signal
+				context
 			),
 	})
 }

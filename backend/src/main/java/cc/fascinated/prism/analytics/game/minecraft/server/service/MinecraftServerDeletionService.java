@@ -1,6 +1,9 @@
 package cc.fascinated.prism.analytics.game.minecraft.server.service;
 
+import cc.fascinated.prism.analytics.actor.service.ActorKindService;
+import cc.fascinated.prism.analytics.actor.service.maintenance.ActorMaintenance;
 import cc.fascinated.prism.analytics.clickhouse.maintenance.MetricDataMaintenance;
+import cc.fascinated.prism.analytics.game.minecraft.MinecraftProjects;
 import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftServerDeletionStage;
 import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftServerRow;
 import cc.fascinated.prism.analytics.game.minecraft.vote.service.MinecraftVoteSiteService;
@@ -18,14 +21,16 @@ import org.springframework.stereotype.Service;
  * to repeat.
  * <p>
  * Ingest refuses the server before the job starts, so the only rows left to remove are the ones a request accepted
- * before the refusal. The drain stage waits long enough for those requests to finish writing before it flushes them.
+ * before the refusal. The drain stage waits until those requests are stored.
+ * <p>
+ * Once the events are gone the player kind is republished, because a publication replays only the actors with new events
+ * and would keep the sessions of the deleted server otherwise.
  */
 @Service
 public class MinecraftServerDeletionService {
 
 	/**
-	 * How long a request that passed the tombstone check may still write. It is longer than the ingest insert timeout, so
-	 * every such insert has been accepted before the flush starts.
+	 * How long a request that passed the tombstone check may take to reach the ingest commit log.
 	 */
 	static final Duration INGEST_DRAIN_WINDOW = Duration.ofMinutes(1);
 
@@ -38,15 +43,20 @@ public class MinecraftServerDeletionService {
 	private final MinecraftServerEventMaintenance eventMaintenance;
 	private final MetricDataMaintenance metricMaintenance;
 	private final MinecraftVoteSiteService voteSiteService;
+	private final ActorKindService actorKindService;
+	private final ActorMaintenance actorMaintenance;
 	private final Clock clock;
 
 	public MinecraftServerDeletionService(MinecraftServerDeletionStore store,
 		MinecraftServerEventMaintenance eventMaintenance, MetricDataMaintenance metricMaintenance,
-		MinecraftVoteSiteService voteSiteService, Clock clock) {
+		MinecraftVoteSiteService voteSiteService, ActorKindService actorKindService,
+		ActorMaintenance actorMaintenance, Clock clock) {
 		this.store = store;
 		this.eventMaintenance = eventMaintenance;
 		this.metricMaintenance = metricMaintenance;
 		this.voteSiteService = voteSiteService;
+		this.actorKindService = actorKindService;
+		this.actorMaintenance = actorMaintenance;
 		this.clock = clock;
 	}
 
@@ -109,10 +119,12 @@ public class MinecraftServerDeletionService {
 				if (remaining.isPositive()) {
 					return Optional.of(remaining);
 				}
+				actorMaintenance.awaitDrain(row.getDeletionRequestedAt());
 			}
 			case DELETING_EVENTS -> {
 				if (index == 0) {
 					eventMaintenance.deleteEvents(projectId, serverId);
+					actorKindService.republish(projectId, MinecraftProjects.PLAYER_KIND);
 				} else {
 					voteSiteService.deleteOfReporter(projectId, serverId);
 				}

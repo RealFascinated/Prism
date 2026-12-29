@@ -60,28 +60,37 @@ public interface ProjectDataRepository extends Repository<ProjectRow, UUID> {
 	void deleteActorTraits(@Param("projectId") UUID projectId);
 
 	/**
-	 * Removes the open actors of a project, which are initialised again before the next publication of each kind.
+	 * Removes the counts over the actors of a project.
 	 *
-	 * @param projectId the project
+	 * @param projectId the project, fenced by the caller
 	 */
 	@Modifying
-	@Query(nativeQuery = true, value = "DELETE FROM actor_open_actors WHERE project_id = :projectId")
-	void deleteOpenActors(@Param("projectId") UUID projectId);
+	@Query(nativeQuery = true, value = "DELETE FROM actor_tiles WHERE build IN "
+		+ "(SELECT unnest(ARRAY[build, job_generation]) FROM actor_kinds WHERE project_id = :projectId)")
+	void deleteActorTiles(@Param("projectId") UUID projectId);
+
+	/**
+	 * Removes the running sessions of the actors of a project.
+	 *
+	 * @param projectId the project, fenced by the caller
+	 */
+	@Modifying
+	@Query(nativeQuery = true, value = "DELETE FROM actor_live WHERE build IN "
+		+ "(SELECT unnest(ARRAY[build, job_generation]) FROM actor_kinds WHERE project_id = :projectId)")
+	void deleteLiveSessions(@Param("projectId") UUID projectId);
 
 	/**
 	 * Resets the build state of every actor kind of a project while keeping its rules. A waiting edit is promoted to the
-	 * rules as a publication would, and the published revision is set to the current one, so the kind counts as built
-	 * from its rules. The coverage, the build time and the attempt time are cleared, and the activity names and open
-	 * actors, which were wiped, are installed again on the next build.
+	 * rules as a publication would. Everything the kinds were built from is gone, so they start again as new kinds.
 	 *
 	 * @param projectId the project, fenced by the caller
 	 */
 	@Modifying
 	@Query(nativeQuery = true, value = """
 		UPDATE actor_kinds
-		SET rules = COALESCE(pending_rules, rules), pending_rules = NULL, published_revision = revision,
-			receipt_until = NULL, built_at = NULL, history_from = NULL, last_attempted_at = NULL,
-			activity_install_pending = TRUE, open_actors_initialized = FALSE
+		SET rules = COALESCE(pending_rules, rules), pending_rules = NULL, published_revision = 0, build = 0, generation = 0,
+			recent_generations = '{}', job_generation = NULL, readable_from = 0, floor_day = NULL, ingest_cursor = 0,
+			voided_revisions = '{}', receipt_until = NULL, built_at = NULL, history_from = NULL
 		WHERE project_id = :projectId""")
 	void resetActorKindBuildState(@Param("projectId") UUID projectId);
 

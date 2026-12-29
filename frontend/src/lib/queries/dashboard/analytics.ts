@@ -9,7 +9,7 @@ import { singleValueKey } from "@/lib/panels/table-data"
 import type { TimeAnchor } from "@/lib/format/time-anchor"
 import { resolveTimeRange, type TimeRange } from "@/lib/format/time-range"
 import { queryKeys } from "@/lib/queries/keys"
-import { batchedQuery } from "@/lib/queries/dashboard/query-batch"
+import { batchedQuery } from "@/lib/queries/query-batch"
 import type { components } from "@/api/schema"
 
 /** A panel query result with the end of the requested range, epoch seconds. */

@@ -10,7 +10,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The registry of join domains that the Minecraft pack's {@code join_host} managed key names. Only a host the project
@@ -41,7 +40,6 @@ public class MinecraftJoinDomainRegistry implements ManagedKeyRegistry {
 	 * @return {@link RejectionCode#UNREGISTERED_MANAGED_VALUE} for each unlisted host, keyed by the host
 	 */
 	@Override
-	@Transactional(readOnly = true)
 	public Map<String, RejectionCode> refusals(UUID projectId, Collection<String> values) {
 		Set<String> listed = new HashSet<>(domainRepository.findListedHosts(projectId, values));
 		Map<String, RejectionCode> refusals = new HashMap<>();

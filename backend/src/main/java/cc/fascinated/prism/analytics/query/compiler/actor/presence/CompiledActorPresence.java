@@ -13,7 +13,7 @@ public record CompiledActorPresence(String status, ActorScan scan) {
 
 	/** Status of a query whose statements may run. */
 	public static final String OK = "ok";
-	/** Status of a kind whose history is still backfilling, so no partial count is answered. */
+	/** Status of a kind whose history is still being built, so no partial count is answered. */
 	public static final String BUILDING = "building";
 	/** Status of a query whose retained scan is larger than the configured budget. */
 	public static final String OVER_BUDGET = "over_budget";

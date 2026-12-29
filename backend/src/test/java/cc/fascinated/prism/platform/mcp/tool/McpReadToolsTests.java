@@ -1,10 +1,9 @@
 package cc.fascinated.prism.platform.mcp.tool;
 
 import static cc.fascinated.prism.support.McpTestClient.ok;
-import static org.assertj.core.api.Assertions.assertThat;
 import static cc.fascinated.prism.support.TestJson.texts;
+import static org.assertj.core.api.Assertions.assertThat;
 
-import cc.fascinated.prism.analytics.actor.service.ActorActivityNames;
 import cc.fascinated.prism.analytics.dashboard.migration.DashboardMigrator;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.analytics.registry.service.PropertyRegistryService;
@@ -14,9 +13,10 @@ import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.DashboardFixtures;
 import cc.fascinated.prism.support.EventFixtures;
 import cc.fascinated.prism.support.IntegrationTestBase;
-import cc.fascinated.prism.support.McpTestClient;
 import cc.fascinated.prism.support.McpTestClient.ToolResult;
+import cc.fascinated.prism.support.McpTestClient;
 import cc.fascinated.prism.support.ProjectFixtures;
+import cc.fascinated.prism.support.TestActorEngine;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -27,6 +27,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -54,7 +55,7 @@ class McpReadToolsTests extends IntegrationTestBase {
 	private PackRegistry packRegistry;
 
 	@Autowired
-	private ActorActivityNames activityNames;
+	private ApplicationContext context;
 
 	private McpTestClient mcp;
 	private Account owner;
@@ -233,15 +234,16 @@ class McpReadToolsTests extends IntegrationTestBase {
 	@Test
 	void regressionPreviewOfAnActorsPanelReportsItsCoverage() throws Exception {
 		Instant now = Instant.now();
-		UUID game = ActorKindFixtures.seedKindProject(jdbcTemplate, MAPPER, packRegistry, activityNames, "minecraft", 90,
-			now.minus(Duration.ofDays(30)), now);
+		UUID game = ActorKindFixtures.seedKindProject(jdbcTemplate, MAPPER, packRegistry, 90,
+			now.minus(Duration.ofDays(30)));
+		new TestActorEngine(context, now).publish(game);
 		jdbcTemplate.update("UPDATE projects SET org_id = ? WHERE id = ?", jdbcOrgOf(projectId), game);
-		String stat = "{\"type\":\"stat\",\"query\":{\"source\":\"actors\",\"actor_kind\":\"minecraft\","
+		String stat = "{\"type\":\"stat\",\"query\":{\"source\":\"actors\",\"actor_kind\":\"player\","
 			+ "\"aggregation\":\"dau\",\"interval\":\"1d\"}}";
 
 		JsonNode preview = ok(mcp.call(token, "preview_panel", game, "panel", panel(stat)));
 
-		assertThat(preview.path("coverage").path("status").asString()).isIn("building", "partial", "ready");
+		assertThat(preview.path("coverage").path("status").asString()).isIn("partial", "ready");
 	}
 
 	@Test

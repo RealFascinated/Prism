@@ -1,44 +1,41 @@
 package cc.fascinated.prism.analytics.actor.service.maintenance;
 
 import cc.fascinated.prism.analytics.actor.config.ActorBuildProperties;
+import cc.fascinated.prism.analytics.actor.engine.KindHeads;
 import cc.fascinated.prism.analytics.actor.model.ActorKindRow;
 import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository;
+import cc.fascinated.prism.analytics.ingest.commit.IngestGroupLog;
+import cc.fascinated.prism.analytics.ingest.commit.IngestGroupWriter;
 import cc.fascinated.prism.common.exception.ApiException;
-import com.clickhouse.client.api.Client;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.YearMonth;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Fences a project's actor data while a mutation rewrites its stored events, and reconciles the derived {@code actor_day}
- * rows afterwards. The fence is the {@code fenced} flag of every kind, written in Postgres so every instance sees it, and
- * each change of it bumps the epoch, so a publication that read the old epoch is rejected. Ingest checks the flag before
- * it writes; a batch that passed the check before the fence is waited for by {@link #fence}.
+ * Fences a project's actor data while a mutation rewrites its stored events. The fence is the {@code fenced} flag of
+ * every kind, written in Postgres so every instance sees it, and each change of it bumps the epoch, so a publication that
+ * read the old epoch is rejected. Ingest checks the flag before it writes; a batch that passed the check before the fence
+ * is waited for by {@link #fence}.
  * <p>
  * Every step is idempotent, so a retried mutation fences again and continues where it stopped.
  */
 @Service
 public class ActorMaintenance {
 
-	private static final String ACTOR_DAY_DELETE_MONTH = "ALTER TABLE actor_day DELETE WHERE project_id = {projectId:UUID} "
-		+ "AND actor_kind = {actorKind:String} AND toYYYYMM(day) = {month:UInt32}";
-	private static final String ACTOR_DAY_DELETE_EXPIRED = "ALTER TABLE actor_day DELETE WHERE project_id = {projectId:UUID} "
-		+ "AND actor_kind = {actorKind:String} "
-		+ "AND day + toIntervalDay(least(retention_days, {retentionDays:UInt16})) <= {today:Date}";
+	private static final Duration CHECK_INTERVAL = Duration.ofMillis(200);
+	private static final Duration LONGEST_WAIT = Duration.ofMinutes(10);
 
 	private final ActorKindRepository actorKindRepository;
 	private final ActorBuildProperties properties;
-	private final ActorDayBackfillService actorDayBackfillService;
-	private final Client client;
+	private final KindHeads heads;
+	private final IngestGroupLog groupLog;
+	private final IngestGroupWriter groupWriter;
 	private final TransactionTemplate transactionTemplate;
 	private final Clock clock;
 
@@ -47,18 +44,20 @@ public class ActorMaintenance {
 	 *
 	 * @param actorKindRepository reads and writes the fence and the staged rules of each kind
 	 * @param properties the flush allowance, which is how long an accepted write may take to reach ClickHouse
-	 * @param actorDayBackfillService rebuilds one month of {@code actor_day} from the raw events
-	 * @param client the default ClickHouse client, which runs the {@code actor_day} deletions
+	 * @param heads tells whether a job of the engine still reads the project
+	 * @param groupLog tells which accepted events are not stored yet
+	 * @param groupWriter stores the ones nobody is storing any more
 	 * @param transactionManager runs each fence change in its own short transaction, so the wait is not held open
 	 * @param clock the time the drain is measured from
 	 */
 	public ActorMaintenance(ActorKindRepository actorKindRepository, ActorBuildProperties properties,
-		ActorDayBackfillService actorDayBackfillService, Client client, PlatformTransactionManager transactionManager,
-		Clock clock) {
+		KindHeads heads, IngestGroupLog groupLog, IngestGroupWriter groupWriter,
+		PlatformTransactionManager transactionManager, Clock clock) {
 		this.actorKindRepository = actorKindRepository;
 		this.properties = properties;
-		this.actorDayBackfillService = actorDayBackfillService;
-		this.client = client;
+		this.heads = heads;
+		this.groupLog = groupLog;
+		this.groupWriter = groupWriter;
 		this.transactionTemplate = new TransactionTemplate(transactionManager);
 		this.clock = clock;
 	}
@@ -99,31 +98,42 @@ public class ActorMaintenance {
 	 * Fences every kind of a project whose writes already stopped being accepted at {@code writesStoppedAt}, then waits
 	 * only for what is left of the drain since that moment. A project deletion fences from its request, after which
 	 * ingest rejects the project, so a deletion that runs at {@link #drainedAt} or later waits for nothing and holds no
-	 * scheduler thread.
+	 * scheduler thread. A compaction or rebuild of the project that is running ends first too, because it still writes.
 	 *
 	 * @param projectId the project
 	 * @param writesStoppedAt the moment the project stopped accepting writes
+	 * @throws IllegalStateException when the project is still being written to after a long wait, so the caller retries
 	 */
 	public void fence(UUID projectId, Instant writesStoppedAt) {
 		transactionTemplate.executeWithoutResult((status) -> actorKindRepository.fenceProject(projectId));
 		awaitDrain(writesStoppedAt);
+		waitUntil(() -> !heads.isJobRunning(projectId));
 	}
 
 	/**
-	 * Waits until every write accepted before {@code since} has been stored, see {@link #drainedAt}.
+	 * Waits until every write accepted before {@code since} has been stored. By {@link #drainedAt} they are all in the
+	 * commit log or stored, and a group that stays in the log, because its insert failed or its backend died, is stored
+	 * here: left there, it would bring rows back after they were deleted.
 	 *
 	 * @param since the moment whose earlier writes must be stored
+	 * @throws IllegalStateException when a group is still not stored after a long wait
+	 * @throws ApiException 503 when ClickHouse cannot take a group now
 	 */
 	public void awaitDrain(Instant since) {
 		Duration remaining = Duration.between(clock.instant(), drainedAt(since));
 		if (remaining.isPositive()) {
 			sleep(remaining);
 		}
+		long last = groupLog.lastGroup();
+		waitUntil(() -> {
+			groupWriter.finishAbandoned();
+			return groupLog.frontier().group() >= last;
+		});
 	}
 
 	/**
-	 * The moment every write accepted before {@code writesStoppedAt} has been stored. A write that was accepted but not
-	 * yet committed waits at most the ingest queue timeout, the linger and the insert timeouts, which the flush allowance
+	 * The moment every write accepted before {@code writesStoppedAt} is in the commit log, stored or refused. A write that
+	 * was accepted but is not in the log yet waits at most the longest time in the ingest queue, which the flush allowance
 	 * must cover.
 	 *
 	 * @param writesStoppedAt the moment the project stopped accepting writes
@@ -165,39 +175,13 @@ public class ActorMaintenance {
 		});
 	}
 
-	/**
-	 * Reconciles {@code actor_day} for a project after its retention changed. Rows that the retention no longer keeps are
-	 * deleted, then every retained month of every kind is rebuilt from the raw events. The deletions and rebuilds touch
-	 * only this project's rows, and only the month partitions it keeps.
-	 *
-	 * @param projectId the project, fenced by the caller
-	 * @param retentionDays the project's new retention
-	 * @param today the UTC day the retention is measured from
-	 */
-	public void reconcileActorDay(UUID projectId, int retentionDays, LocalDate today) {
-		for (ActorKindRow kind : actorKindRepository.findAllOfProject(projectId)) {
-			reconcileActorDay(projectId, kind.getKind(), retentionDays, today);
-		}
-	}
-
-	/**
-	 * Rebuilds one kind's daily rows when that kind's activity filter changes.
-	 * @param projectId the project
-	 * @param actorKind the kind whose activity changed
-	 * @param retentionDays the project retention
-	 * @param today the UTC day the retention is measured from
-	 */
-	public void reconcileActorDay(UUID projectId, String actorKind, int retentionDays, LocalDate today) {
-		Map<String, Object> parameters = new HashMap<>();
-		parameters.put("projectId", projectId.toString());
-		parameters.put("actorKind", actorKind);
-		parameters.put("retentionDays", retentionDays);
-		parameters.put("today", today.toString());
-		client.execute(ACTOR_DAY_DELETE_EXPIRED, parameters).join();
-		for (YearMonth month : ActorDayBackfillService.retainedMonths(retentionDays, today)) {
-			parameters.put("month", month.getYear() * 100 + month.getMonthValue());
-			client.execute(ACTOR_DAY_DELETE_MONTH, parameters).join();
-			actorDayBackfillService.backfillUnit(projectId, actorKind, month, today);
+	private void waitUntil(BooleanSupplier done) {
+		Instant deadline = clock.instant().plus(LONGEST_WAIT);
+		while (!done.getAsBoolean()) {
+			if (clock.instant().isAfter(deadline)) {
+				throw new IllegalStateException("The project is still being written to after " + LONGEST_WAIT);
+			}
+			sleep(CHECK_INTERVAL);
 		}
 	}
 

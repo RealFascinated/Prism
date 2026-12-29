@@ -208,7 +208,7 @@ class DeletionAndRetentionTests extends IntegrationTestBase {
 			assertThat(postgresCount("metric_kinds", wiped)).isZero();
 			assertThat(postgresCount("project_usage", wiped)).isZero();
 			assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM actor_kinds WHERE project_id = ? "
-				+ "AND built_at IS NULL AND open_actors_initialized = FALSE", Long.class, wiped))
+				+ "AND built_at IS NULL AND build = 0", Long.class, wiped))
 				.isEqualTo(postgresCount("actor_kinds", wiped));
 		});
 		assertThat(postgresCount("minecraft_servers", wiped)).isEqualTo(1);

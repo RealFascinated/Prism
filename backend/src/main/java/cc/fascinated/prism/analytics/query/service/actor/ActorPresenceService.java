@@ -1,38 +1,41 @@
 package cc.fascinated.prism.analytics.query.service.actor;
 
+import cc.fascinated.prism.analytics.actor.engine.ActorPins;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
 import cc.fascinated.prism.analytics.actor.service.ActorSnapshotService;
-import cc.fascinated.prism.analytics.actor.service.maintenance.ActorDayBackfillService;
-import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseQuerySettings;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
-import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorCoverage;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorPartition;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorScan;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorSql;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorStatement;
 import cc.fascinated.prism.analytics.query.compiler.actor.presence.ActorPresenceCompiler;
 import cc.fascinated.prism.analytics.query.compiler.actor.presence.ActorPresencePlan;
 import cc.fascinated.prism.analytics.query.compiler.actor.presence.ActorPresenceRequest;
-import cc.fascinated.prism.analytics.query.compiler.actor.ActorPartition;
 import cc.fascinated.prism.analytics.query.compiler.actor.presence.ActorPresenceSql;
-import cc.fascinated.prism.analytics.query.compiler.actor.ActorScan;
 import cc.fascinated.prism.analytics.query.compiler.actor.presence.CompiledActorPresence;
 import cc.fascinated.prism.analytics.query.compiler.actor.presence.PresenceMeasure;
+import cc.fascinated.prism.analytics.query.compiler.actor.presence.PresenceWindow;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryErrors;
+import cc.fascinated.prism.analytics.query.compiler.shared.model.WireNamed;
+import cc.fascinated.prism.analytics.query.compiler.shared.server.ServerScopeResolver;
 import cc.fascinated.prism.analytics.query.compiler.shared.window.QueryWindow;
 import cc.fascinated.prism.analytics.query.compiler.shared.window.QueryWindows;
-import cc.fascinated.prism.analytics.query.compiler.shared.server.ServerScopeResolver;
-import cc.fascinated.prism.analytics.query.compiler.shared.model.WireNamed;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
-import cc.fascinated.prism.analytics.query.dto.actor.PresenceResult;
+import cc.fascinated.prism.analytics.query.dto.QueryRequest;
+import cc.fascinated.prism.analytics.query.dto.QueryResponse;
 import cc.fascinated.prism.analytics.query.dto.actor.PresenceResult.Acquisition;
 import cc.fascinated.prism.analytics.query.dto.actor.PresenceResult.Group;
 import cc.fascinated.prism.analytics.query.dto.actor.PresenceResult.Series;
+import cc.fascinated.prism.analytics.query.dto.actor.PresenceResult;
 import cc.fascinated.prism.analytics.query.dto.actor.QueryPresence;
-import cc.fascinated.prism.analytics.query.dto.QueryRequest;
-import cc.fascinated.prism.analytics.query.dto.QueryResponse;
+import cc.fascinated.prism.analytics.query.service.actor.ActorCountReader.Origins;
 import cc.fascinated.prism.analytics.query.service.execution.ClickHouseRow;
 import cc.fascinated.prism.analytics.query.service.execution.QueryResult;
 import cc.fascinated.prism.analytics.query.service.execution.QueryRow;
 import cc.fascinated.prism.analytics.query.service.execution.QueryRunner;
 import cc.fascinated.prism.common.exception.ApiException;
+import cc.fascinated.prism.common.time.UtcDays;
 import cc.fascinated.prism.tenancy.project.model.ProjectView;
 import com.clickhouse.client.api.query.QuerySettings;
 import java.time.Clock;
@@ -41,11 +44,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -74,9 +76,9 @@ public class ActorPresenceService {
 
 	private final ActorKindService actorKindService;
 	private final ActorSnapshotService actorSnapshotService;
-	private final ActorDayBackfillService actorDayBackfillService;
-	private final PackRegistry packRegistry;
 	private final QueryRunner queryRunner;
+	private final PresenceReader presenceReader;
+	private final ActorCountReader countReader;
 	private final QueryProperties queryProperties;
 	private final IngestProperties ingestProperties;
 	private final Clock clock;
@@ -86,26 +88,26 @@ public class ActorPresenceService {
 	/**
 	 * Creates the service.
 	 *
-	 * @param actorKindService        reads the enabled kinds and their rules
-	 * @param actorSnapshotService    pins the kind's snapshot for one query
-	 * @param actorDayBackfillService reports whether the retained history is complete
-	 * @param packRegistry            supplies the project type's first-activity events
-	 * @param queryRunner             runs the compiled statements
-	 * @param queryProperties         the query limits
-	 * @param ingestProperties        the lateness allowance of the ingest
-	 * @param clock                   the clock that dates the answer's freshness
-	 * @param queryWindows            resolves the bucket window of a presence series
-	 * @param serverScopeResolver     resolves a {@code server_scope} to its server
+	 * @param actorKindService     reads the enabled kinds and their rules
+	 * @param actorSnapshotService pins the kind's snapshot for one query
+	 * @param queryRunner          runs the compiled statements
+	 * @param presenceReader       reads how many actors were connected when
+	 * @param countReader          reads what is counted over all actors
+	 * @param queryProperties      the query limits
+	 * @param ingestProperties     the lateness allowance of the ingest
+	 * @param clock                the clock that dates the answer's freshness
+	 * @param queryWindows         resolves the bucket window of a presence series
+	 * @param serverScopeResolver  resolves a {@code server_scope} to its server
 	 */
 	public ActorPresenceService(ActorKindService actorKindService, ActorSnapshotService actorSnapshotService,
-		ActorDayBackfillService actorDayBackfillService, PackRegistry packRegistry, QueryRunner queryRunner,
+		QueryRunner queryRunner, PresenceReader presenceReader, ActorCountReader countReader,
 		QueryProperties queryProperties, IngestProperties ingestProperties, Clock clock, QueryWindows queryWindows,
 		ServerScopeResolver serverScopeResolver) {
 		this.actorKindService = actorKindService;
 		this.actorSnapshotService = actorSnapshotService;
-		this.actorDayBackfillService = actorDayBackfillService;
-		this.packRegistry = packRegistry;
 		this.queryRunner = queryRunner;
+		this.presenceReader = presenceReader;
+		this.countReader = countReader;
 		this.queryProperties = queryProperties;
 		this.ingestProperties = ingestProperties;
 		this.clock = clock;
@@ -144,41 +146,36 @@ public class ActorPresenceService {
 			throw QueryErrors.invalid("group_by must be server");
 		}
 
-		ActorSnapshotService.ActorSnapshot snapshot = this.actorSnapshotService.snapshot(projectId, kindName, from, to);
+		ActorSnapshotService.ActorSnapshot snapshot = this.actorSnapshotService.snapshot(projectId, kindName);
 		ActorPartition partition = ActorPartitions.select(this.serverScopeResolver, projectId, snapshot.rules(), request);
-		ActorPresencePlan plan = ActorPresenceCompiler.plan(projectId, this.packRegistry.require(project.getType()),
-			snapshot.rules(), new ActorPresenceRequest(measure, from, to, GROUP_BY_SERVER.equals(groupBy),
+		ActorPresencePlan plan = ActorPresenceCompiler.plan(projectId, snapshot.rules(),
+			new ActorPresenceRequest(measure, from, to, GROUP_BY_SERVER.equals(groupBy),
 				partition == null ? null : partition.value(),
 				membershipWindow(options.membership(), measure), options.limit(), request.acquisitionDimension(), buckets),
 			project.getRetentionDays(), this.queryProperties);
 
 		ActorSnapshotService.SessionCoverage raw = snapshot.coverage();
-		if (raw.builtAt() == null || raw.receiptUntil() == null || raw.historyFrom() == null) {
+		if (!raw.isBuilt()) {
 			return respond(from, to, startedAt, unavailable(measure, CompiledActorPresence.BUILDING, raw, null, null));
 		}
-		LocalDate today = LocalDate.ofInstant(this.clock.instant(), ZoneOffset.UTC);
-		boolean backfilled = !raw.fenced()
-			&& this.actorDayBackfillService.isBackfilled(projectId, kindName, project.getRetentionDays(), today);
 		Instant asOf = resolveAsOf(options.asOf(), raw);
-		if (options.snapshotRevision() != null && options.snapshotRevision() != snapshot.publishedRevision()) {
-			throw new ApiException(HttpStatus.CONFLICT, "presence_snapshot_moved",
-				"The data changed since this answer. Reload the page to see the latest values.");
-		}
+		ActorPins pins = pin(snapshot.pins(), options.snapshotRevision());
 
 		ActorCoverage coverage = new ActorCoverage(asOf,
-			LocalDate.ofInstant(raw.historyFrom(), ZoneOffset.UTC), backfilled, this.ingestProperties.maxTimestampAge(),
-			snapshot.publishedRevision(), snapshot.publishedRulesRevision());
+			LocalDate.ofInstant(raw.historyFrom(), ZoneOffset.UTC), raw.fenced(), this.ingestProperties.maxTimestampAge(),
+			pins);
 		CompiledActorPresence compiled = ActorPresenceCompiler.compile(plan, coverage, asOf, this.queryProperties);
 		if (!CompiledActorPresence.OK.equals(compiled.status())) {
 			return respond(from, to, startedAt,
-				unavailable(measure, compiled.status(), raw, asOf, snapshot.publishedRevision()));
+				unavailable(measure, compiled.status(), raw, asOf, pins.revision()));
 		}
 
-		Frame frame = frame(measure, from, asOf, raw, snapshot.publishedRevision());
-		QuerySettings settings = ClickHouseQuerySettings.guardrails(this.queryProperties);
+		Frame frame = frame(measure, from, asOf, raw, pins.revision());
+		QuerySettings settings = ActorSql.settings(this.queryProperties);
 		PresenceResult result = switch (measure) {
-			case RETAINED_REACH, FIRST_OBSERVED_COUNT -> reach(plan, compiled.scan(), settings, frame);
-			case PRESENCE_SERIES -> series(plan, compiled.scan(), settings, frame);
+			case RETAINED_REACH -> reach(plan, compiled.scan(), settings, frame);
+			case FIRST_OBSERVED_COUNT -> firstObserved(plan, compiled.scan(), frame);
+			case PRESENCE_SERIES -> series(plan, compiled.scan(), frame);
 			case ACQUISITION_BREAKDOWN -> acquisition(plan, compiled.scan(), settings, frame);
 		};
 		return respond(from, to, startedAt, result);
@@ -218,6 +215,22 @@ public class ActorPresenceService {
 	}
 
 	/**
+	 * Pins the snapshot an earlier answer read, so a page asks all of its questions about the same data, or the newest one.
+	 *
+	 * @throws ApiException 409 {@code presence_snapshot_moved} when that snapshot can no longer be read
+	 */
+	private static ActorPins pin(ActorPins newest, Long snapshotRevision) {
+		if (snapshotRevision == null) {
+			return newest;
+		}
+		if (!newest.holds(snapshotRevision)) {
+			throw new ApiException(HttpStatus.CONFLICT, "presence_snapshot_moved",
+				"The data changed since this answer. Reload the page to see the latest values.");
+		}
+		return newest.at(snapshotRevision);
+	}
+
+	/**
 	 * Resolves the instant the answer is current at: the requested {@code as_of}, which must be a covered instant, or the
 	 * latest covered instant when none is given.
 	 *
@@ -252,106 +265,69 @@ public class ActorPresenceService {
 	}
 
 	/**
-	 * Answers the reach or the first-observation count. Network reach and first observations come from the membership
-	 * rows; a partition's come from its session ranges.
+	 * Answers how many actors were seen in the range; for a partition, how many were connected to it.
 	 */
 	private PresenceResult reach(ActorPresencePlan plan, ActorScan scan, QuerySettings settings, Frame frame) {
 		QueryRow row = this.queryRunner.run(ActorPresenceSql.reach(plan, scan, settings)).get(0);
-		boolean retained = frame.measure() == PresenceMeasure.RETAINED_REACH;
-		return frame.result(retained ? row.getLong("reach") : null, retained ? null : row.getLong("first_observed"),
-			null, null, null, null, null);
+		return frame.result(row.getLong("reach"), null, null, null, null, null, null);
 	}
 
 	/**
-	 * Answers the presence series from one statement whose rows are bucket rows and, at bucket {@code -1}, one summary row
-	 * per series. With {@code group_by server} the servers are ranked by their peak and only the first {@code maxGroups} are
-	 * returned; the rest are counted, not summed. Limit each sweep to one thread so concurrent dashboard panels share
-	 * execution capacity. The sweep reads one session table with fixed predicates, so skip the cost of estimating
-	 * selectivity from column statistics on every refresh.
+	 * Answers how many actors were seen for the first time in the range.
 	 */
-	private PresenceResult series(ActorPresencePlan plan, ActorScan scan, QuerySettings settings, Frame frame) {
-		QueryResult<ClickHouseRow> rows = this.queryRunner.run(ActorPresenceSql.series(plan, scan,
-			this.queryProperties.maxGroups(), settings.serverSetting("max_threads", "1").serverSetting("use_statistics", "0")));
-		Map<String, Map<Long, QueryRow>> buckets = new HashMap<>();
-		Map<String, QueryRow> summaryBySeries = new HashMap<>();
-		BucketColumns bucketColumns = new BucketColumns(rows.column("ccu"), rows.column("pcu"), rows.column("peak_at"));
-		int seriesColumn = rows.column("series");
-		int bucketColumn = rows.column("bucket");
-		for (QueryRow row : rows) {
-			String name = row.getString(seriesColumn);
-			long bucket = row.getLong(bucketColumn);
-			if (bucket < 0) {
-				summaryBySeries.put(name, row);
-			} else {
-				buckets.computeIfAbsent(name, (key) -> new HashMap<>()).put(bucket, row);
-			}
-		}
+	private PresenceResult firstObserved(ActorPresencePlan plan, ActorScan scan, Frame frame) {
+		long until = Math.min(plan.to().toEpochMilli(), scan.receiptUntil().toEpochMilli());
+		return frame.result(null, countReader.firstObserved(scan, plan.partitionValue(), plan.from().toEpochMilli(), until), null,
+			null, null, null, null);
+	}
 
-		Boolean truncated = null;
-		Long totalGroups = null;
-		List<String> names = List.of(plan.partitionValue() == null ? "" : plan.partitionValue());
-		if (plan.byServer()) {
-			names = summaryBySeries.entrySet().stream()
-				.sorted(Comparator.comparingLong((entry) -> entry.getValue().getLong("series_rank")))
-				.map(Map.Entry::getKey).toList();
-			totalGroups = names.isEmpty() ? 0L : summaryBySeries.values().iterator().next().getLong("total_groups");
-			truncated = totalGroups > names.size();
-		}
-
+	/**
+	 * Answers the presence series. With {@code group_by server} the servers are ranked by their highest level over the
+	 * retained history and only the first {@code maxGroups} are returned; the rest are counted, not summed.
+	 */
+	private PresenceResult series(ActorPresencePlan plan, ActorScan scan, Frame frame) {
+		long horizon = scan.receiptUntil().toEpochMilli();
+		PresenceWindow window = new PresenceWindow(plan.from().toEpochMilli(), Math.min(plan.to().toEpochMilli(), horizon),
+			horizon, plan.bucketFromMillis(), plan.bucketWidthMillis(), plan.bucketCount());
 		List<Long> timestamps = new ArrayList<>(plan.bucketCount());
 		for (int bucket = 0; bucket < plan.bucketCount(); bucket++) {
 			timestamps.add(plan.bucketFromMillis() + bucket * plan.bucketWidthMillis());
 		}
-		List<Series> series = new ArrayList<>(names.size());
-		for (String name : names) {
-			series.add(seriesOf(plan, frame, name, timestamps, buckets.getOrDefault(name, Map.of()), bucketColumns,
-				summaryBySeries.get(name)));
+		if (!plan.byServer()) {
+			PresenceTimeline timeline = presenceReader.timeline(scan, plan.partitionValue(), window);
+			return frame.result(null, null, timestamps, List.of(seriesOf(plan, scan, frame, null, timestamps, timeline)), null, null,
+				null);
 		}
-		return frame.result(null, null, timestamps, series, truncated, totalGroups, null);
+		PresenceReader.Ranked ranked = presenceReader.ranked(scan, window, queryProperties.maxGroups());
+		List<Series> series = new ArrayList<>(ranked.timelines().size());
+		ranked.timelines().forEach((server, timeline) ->
+			series.add(seriesOf(plan, scan, frame, Map.of("server", server), timestamps, timeline)));
+		return frame.result(null, null, timestamps, series, ranked.total() > series.size(), ranked.total(), null);
 	}
 
 	/**
 	 * Shapes one series. A bucket is covered when it starts after the retained history begins and ends by the as-of
-	 * instant; an uncovered bucket is null. A covered bucket with no row is empty, so it reads zero.
-	 *
-	 * @param plan          the presence plan
-	 * @param frame         the snapshot the answer reads
-	 * @param name          the series name
-	 * @param timestamps    the bucket starts
-	 * @param rows          the series' bucket rows by bucket position
-	 * @param bucketColumns the positions of the bucket rows' values
-	 * @param summary       the series' summary row with its exact peak and current count, or {@code null}
-	 * @return the series
+	 * instant; an uncovered bucket is null. A covered bucket nobody was connected in reads zero.
 	 */
-	private static Series seriesOf(ActorPresencePlan plan, Frame frame, String name, List<Long> timestamps,
-		Map<Long, QueryRow> rows, BucketColumns bucketColumns, QueryRow summary) {
-		long historyFromMillis = frame.raw().historyFrom().toEpochMilli();
+	private static Series seriesOf(ActorPresencePlan plan, ActorScan scan, Frame frame, Map<String, String> group,
+		List<Long> timestamps, PresenceTimeline timeline) {
+		long historyFromMillis = Math.max(frame.raw().historyFrom().toEpochMilli(), UtcDays.startMillis(scan.scanFrom()));
 		long asOfMillis = frame.asOf().toEpochMilli();
+		PresenceTimeline.Buckets buckets = timeline.buckets();
 		List<Long> ccu = new ArrayList<>(timestamps.size());
 		List<Long> pcu = new ArrayList<>(timestamps.size());
 		List<Long> peakAt = new ArrayList<>(timestamps.size());
 		for (int bucket = 0; bucket < timestamps.size(); bucket++) {
 			long start = timestamps.get(bucket);
 			boolean covered = start >= historyFromMillis && start + plan.bucketWidthMillis() <= asOfMillis;
-			QueryRow row = rows.get((long) bucket);
-			if (!covered) {
-				ccu.add(null);
-				pcu.add(null);
-				peakAt.add(null);
-			} else if (row == null) {
-				ccu.add(0L);
-				pcu.add(0L);
-				peakAt.add(null);
-			} else {
-				ccu.add(row.getLong(bucketColumns.ccu()));
-				pcu.add(row.getLong(bucketColumns.pcu()));
-				peakAt.add(row.getLong(bucketColumns.pcu()) == 0 ? null : row.getLong(bucketColumns.peakAt()));
-			}
+			long peak = buckets.peaks()[bucket];
+			ccu.add(covered ? buckets.levels()[bucket] : null);
+			pcu.add(covered ? peak : null);
+			peakAt.add(covered && peak > 0 ? buckets.peakAts()[bucket] : null);
 		}
-		long peak = summary == null ? 0L : summary.getLong("peak");
-		Long peakTime = peak == 0 || summary == null ? null : summary.getLong("peak_time");
-		Map<String, String> group = plan.byServer() ? Map.of("server", name) : null;
-		return new Series(group, summary == null ? 0L : summary.getLong("current_count"), ccu, pcu, peakAt, peak, peakTime);
+		PresenceTimeline.Summary summary = timeline.summary();
+		return new Series(group, summary.current(), ccu, pcu, peakAt, summary.peak(),
+			summary.peak() == 0 ? null : summary.peakAt());
 	}
 
 	/**
@@ -359,26 +335,28 @@ public class ActorPresenceService {
 	 * first-touch state has not arrived are counted apart, and the groups listed are the largest ones.
 	 */
 	private PresenceResult acquisition(ActorPresencePlan plan, ActorScan scan, QuerySettings settings, Frame frame) {
-		QueryResult<ClickHouseRow> rows = this.queryRunner.run(ActorPresenceSql.acquisition(plan, scan, settings));
-		long total = 0;
-		long incomplete = 0;
-		List<Group> groups = new ArrayList<>();
-		long listed = 0;
-		if (!rows.isEmpty()) {
-			total = rows.getFirst().getLong("total");
-			incomplete = rows.getFirst().getLong("incomplete");
+		Origins origins = (plan.windowMembership() ? Optional.<Origins>empty()
+			: countReader.origins(scan, plan.partitionValue(), plan.acquisitionDimension()))
+			.orElseGet(() -> readOrigins(ActorPresenceSql.acquisition(plan, scan, settings)));
+		List<Group> groups = List.copyOf(origins.groups().subList(0, Math.min(plan.limit(), origins.groups().size())));
+		long listed = groups.stream().mapToLong(Group::count).sum();
+		return frame.result(null, null, null, null, null, null, new Acquisition(origins.total(), origins.incomplete(), groups,
+			origins.total() - origins.incomplete() - listed));
+	}
+
+	private Origins readOrigins(ActorStatement statement) {
+		QueryResult<ClickHouseRow> rows = this.queryRunner.run(statement);
+		if (rows.isEmpty()) {
+			return new Origins(0, 0, List.of());
 		}
+		List<Group> groups = new ArrayList<>(rows.size());
 		for (ClickHouseRow row : rows) {
 			String kind = row.getString("kind");
-			if (INCOMPLETE_KIND.equals(kind) || groups.size() == plan.limit()) {
-				continue;
+			if (!INCOMPLETE_KIND.equals(kind)) {
+				groups.add(new Group(VALUE_KIND.equals(kind) ? row.getString("label") : null, row.getLong("n")));
 			}
-			long count = row.getLong("n");
-			groups.add(new Group(VALUE_KIND.equals(kind) ? row.getString("label") : null, count));
-			listed += count;
 		}
-		Acquisition acquisition = new Acquisition(total, incomplete, groups, total - incomplete - listed);
-		return frame.result(null, null, null, null, null, null, acquisition);
+		return new Origins(rows.getFirst().getLong("total"), rows.getFirst().getLong("incomplete"), groups);
 	}
 
 	/**
@@ -390,11 +368,8 @@ public class ActorPresenceService {
 			raw.receiptUntil(), snapshotRevision, null, null, null, null, null, null, null, null);
 	}
 
-	private record BucketColumns(int ccu, int pcu, int peakAt) {
-	}
-
 	private static QueryResponse respond(Instant from, Instant to, long startedAt, PresenceResult result) {
-		return QueryResponse.ofPresence(from, to, (System.nanoTime() - startedAt) / 1_000_000L, result);
+		return QueryResponse.forWindow(from, to, startedAt, null).presence(result).build();
 	}
 
 	/**

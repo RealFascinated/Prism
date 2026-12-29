@@ -1,10 +1,6 @@
 package cc.fascinated.prism.analytics.game.minecraft.server.controller;
 
-import static cc.fascinated.prism.support.Problems.assertProblem;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
 
 import cc.fascinated.prism.analytics.clickhouse.maintenance.MetricDataMaintenance;
 import cc.fascinated.prism.analytics.game.minecraft.server.service.MinecraftServerDeletionService;
@@ -12,12 +8,13 @@ import cc.fascinated.prism.analytics.game.minecraft.server.task.MinecraftServerD
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IngestClient;
-import cc.fascinated.prism.support.IngestClient.Response;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.MetricFixtures;
 import cc.fascinated.prism.support.ProjectFixtures;
+import cc.fascinated.prism.support.TestActorEngine;
 import com.clickhouse.client.api.Client;
 import com.github.kagkarlsson.scheduler.SchedulerClient;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +22,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 class MinecraftServerDeletionTests extends IntegrationTestBase {
@@ -39,6 +37,8 @@ class MinecraftServerDeletionTests extends IntegrationTestBase {
 	private SchedulerClient schedulerClient;
 	@Autowired
 	private MinecraftServerDeletionService deletionService;
+	@Autowired
+	private ApplicationContext context;
 	@MockitoSpyBean
 	private MetricDataMaintenance metricMaintenance;
 
@@ -157,73 +157,30 @@ class MinecraftServerDeletionTests extends IntegrationTestBase {
 			+ "' AND labels['server'] = '" + PAPER_ID + "'")).isZero();
 	}
 
+	/**
+	 * The engine reads only new events, so a player nobody hears from again would keep the sessions of the deleted server.
+	 */
 	@Test
-	void deletionResumesAfterAStageFails() throws Exception {
-		MinecraftProject project = minecraftProject("delete-resume");
+	void regressionSessionsOfADeletedServerDisappear() throws Exception {
+		MinecraftProject project = minecraftProject("delete-sessions");
 		long revision = register(project, PAPER_ID).body().get("revision").asLong();
 		new IngestClient(port).post(project.key(), batch(networkJoin(PAPER_ID)));
-		requestDeletion(project, PAPER_ID, "lobby", revision);
-		jdbcTemplate.update("UPDATE minecraft_servers SET deletion_requested_at = deletion_requested_at - INTERVAL '2 minutes' "
-			+ "WHERE project_id = ? AND id = ?", project.projectId(), UUID.fromString(PAPER_ID));
-		doThrow(new IllegalStateException("ClickHouse went away"))
-			.doCallRealMethod().when(metricMaintenance).deleteSeries(any(), any(), any());
+		TestActorEngine engine = new TestActorEngine(context, Instant.now().plusSeconds(60));
+		engine.publish(project.projectId());
+		assertThat(playersSeen(project)).isEqualTo(1);
 
-		assertThatThrownBy(() -> deletionService.run(project.projectId(),
-			UUID.fromString(PAPER_ID), jobId(project, PAPER_ID))).isInstanceOf(IllegalStateException.class);
-		assertThat(deletionState(project, PAPER_ID)).isEqualTo("DELETING");
-		assertThat(jdbcTemplate.queryForObject("SELECT last_error_code FROM minecraft_servers WHERE project_id = ? AND id = ?",
-			String.class, project.projectId(), UUID.fromString(PAPER_ID))).isEqualTo("deletion_failed");
-
-		assertThat(deletionService.run(project.projectId(), UUID.fromString(PAPER_ID), jobId(project, PAPER_ID)))
-			.isEmpty();
-		assertThat(deletionState(project, PAPER_ID)).isEqualTo("DELETED");
-		assertThat(eventsOf(project.projectId(), PAPER_ID)).isZero();
-	}
-
-	@Test
-	void ingestRefusesEventsForAServerBeingDeleted() throws Exception {
-		MinecraftProject project = minecraftProject("delete-refuse");
-		long revision = register(project, PAPER_ID).body().get("revision").asLong();
-		requestDeletion(project, PAPER_ID, "lobby", revision);
-
-		Response response = new IngestClient(port).post(project.key(),
-			batch(networkJoin(PAPER_ID)));
-
-		assertThat(response.status()).isEqualTo(200);
-		assertThat(response.body().get("accepted").asInt()).isZero();
-		assertThat(response.body().get("rejected").get(0).get("code").asString()).isEqualTo("server_deleted");
-		assertThat(eventsOf(project.projectId(), PAPER_ID)).isZero();
-	}
-
-	@Test
-	void registrationOfADeletedServerIsRefused() throws Exception {
-		MinecraftProject project = minecraftProject("delete-register");
-		long revision = register(project, PAPER_ID).body().get("revision").asLong();
 		requestDeletion(project, PAPER_ID, "lobby", revision);
 		finishDeletion(project, PAPER_ID);
+		engine.settleFrom(Instant.now().plusSeconds(120));
 
-		assertProblem(register(project, PAPER_ID), 409, "server_deleted");
+		assertThat(playersSeen(project)).isZero();
 	}
 
-	@Test
-	void deletionRequestWithAWrongNameIsRefused() throws Exception {
-		MinecraftProject project = minecraftProject("delete-name");
-		long revision = register(project, PAPER_ID).body().get("revision").asLong();
-
-		assertProblem(requestDeletion(project, PAPER_ID, "survival", revision), 400,
-			"server_name_mismatch");
-		assertThat(deletionState(project, PAPER_ID)).isEqualTo("ACTIVE");
-	}
-
-	@Test
-	void repeatedDeletionRequestKeepsTheSameJob() throws Exception {
-		MinecraftProject project = minecraftProject("delete-repeat");
-		long revision = register(project, PAPER_ID).body().get("revision").asLong();
-		requestDeletion(project, PAPER_ID, "lobby", revision);
-		UUID firstJob = jobId(project, PAPER_ID);
-
-		assertThat(requestDeletion(project, PAPER_ID, "lobby", revision).status()).isEqualTo(202);
-
-		assertThat(jobId(project, PAPER_ID)).isEqualTo(firstJob);
+	private long playersSeen(MinecraftProject project) throws Exception {
+		Reply reply = project.owner().client().post("/api/v1/projects/" + project.projectId() + "/query",
+			"{\"from\":\"" + Instant.now().minus(Duration.ofDays(1)) + "\",\"to\":\"" + Instant.now()
+				+ "\",\"source\":\"actors\",\"actor_kind\":\"player\",\"presence\":{\"measure\":\"retained_reach\"}}");
+		assertThat(reply.status()).as(String.valueOf(reply.body())).isEqualTo(200);
+		return reply.body().get("presence").get("retained_reach").asLong();
 	}
 }

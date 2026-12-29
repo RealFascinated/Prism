@@ -24,6 +24,26 @@ public interface SessionTopology {
 	}
 
 	/**
+	 * Tells whether the stored sessions show for every stream, and every partition a stream is replayed by, that the actor
+	 * was there before. They do not when sessions at different partitions are only stored put together.
+	 *
+	 * @return {@code true} when a stream and partition without a stored session never had one
+	 */
+	default boolean storesEveryTrack() {
+		return false;
+	}
+
+	/**
+	 * Gives the topology for replaying one kind many times. What it looks up stays the same until the kind is rebuilt, so
+	 * the answers may be remembered.
+	 *
+	 * @return this topology, or one that remembers its lookups
+	 */
+	default SessionTopology forOneKind() {
+		return this;
+	}
+
+	/**
 	 * Builds the published sessions of one actor.
 	 *
 	 * @param projectId the project the actor belongs to, for lookups the topology needs

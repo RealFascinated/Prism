@@ -3,7 +3,6 @@ package cc.fascinated.prism.analytics.ingest.clickhouse;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.analytics.ingest.commit.BatchKey;
-import cc.fascinated.prism.analytics.ingest.commit.CommitTable;
 import cc.fascinated.prism.analytics.ingest.commit.IngestBatch;
 import cc.fascinated.prism.analytics.ingest.commit.IngestCommitter;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedEvent;
@@ -46,15 +45,15 @@ class EventWriterTests extends IntegrationTestBase {
 			new ValidatedEvent("p\u00e9age.view", timestamp, 2.5, "player", "actor-\u00e9", properties),
 			new ValidatedEvent("plain", timestamp.plusMillis(1), null, "generic", "", new LinkedHashMap<>()));
 
-		committer.commit(IngestBatch.of(BatchKey.of(projectId, UUID.randomUUID()))
-			.with(CommitTable.EVENTS, EventWriter.encode(projectId, 65535, receivedAt, events)));
+		committer.commit(IngestBatch.of(BatchKey.of(projectId, UUID.randomUUID()), 1, projectId, 65535, receivedAt, events));
 
 		List<GenericRecord> rows = clickHouse.queryAll("SELECT event_name, toUnixTimestamp64Milli(timestamp) AS ts, "
 			+ "toUnixTimestamp64Milli(received_at) AS received, value, actor_id, actor_kind, retention_days, "
 			+ "toString(properties.text) AS text, dynamicType(properties.big) AS bigType, properties.big AS big, "
 			+ "properties.small AS small, properties.zero AS zero, properties.ratio AS ratio, "
 			+ "dynamicType(properties.exponent) AS exponentType, properties.exponent AS exponent, "
-			+ "properties.tiny AS tiny, properties.flag AS flag, toString(properties) AS json "
+			+ "properties.tiny AS tiny, properties.flag AS flag, toString(properties) AS json, "
+			+ "top_level_property_count AS propertyCount "
 			+ "FROM events WHERE project_id = '" + projectId + "' ORDER BY timestamp");
 		assertThat(rows).hasSize(2);
 		GenericRecord first = rows.get(0);
@@ -76,9 +75,33 @@ class EventWriterTests extends IntegrationTestBase {
 		assertThat(first.getDouble("exponent")).isEqualTo(1.0E10);
 		assertThat(first.getDouble("tiny")).isEqualTo(Double.MIN_VALUE);
 		assertThat(first.getBoolean("flag")).isTrue();
+		assertThat(first.getInteger("propertyCount")).isEqualTo(8);
 		GenericRecord second = rows.get(1);
 		assertThat(second.hasValue("value")).isFalse();
 		assertThat(second.getString("actor_kind")).isEqualTo("generic");
 		assertThat(second.getString("json")).isEqualTo("{}");
+	}
+
+	/**
+	 * Read as JSON text, a string that looks like a date became a date without its milliseconds and offset, and a half
+	 * emoji, which a client can cut out of a longer text, made ClickHouse refuse the insert and everyone's events in it.
+	 */
+	@Test
+	void regressionStoresStringsExactlyAsSentWhateverTheyLookLike() {
+		UUID projectId = UUID.randomUUID();
+		Map<String, Object> properties = new LinkedHashMap<>();
+		properties.put("instant", "2024-01-01T10:00:00.123+02:00");
+		properties.put("day", "2024/01/01");
+		properties.put("cut", "half \ud83d");
+
+		committer.commit(IngestBatch.of(BatchKey.of(projectId, UUID.randomUUID()), 1, projectId, 30, Instant.now(),
+			List.of(new ValidatedEvent("plain", Instant.now(), null, "generic", "", properties))));
+
+		GenericRecord row = clickHouse.queryAll("SELECT properties.instant::String AS instant, "
+			+ "properties.day::String AS day, properties.cut::String AS cut "
+			+ "FROM events WHERE project_id = '" + projectId + "'").getFirst();
+		assertThat(row.getString("instant")).isEqualTo("2024-01-01T10:00:00.123+02:00");
+		assertThat(row.getString("day")).isEqualTo("2024/01/01");
+		assertThat(row.getString("cut")).isEqualTo("half \ufffd");
 	}
 }

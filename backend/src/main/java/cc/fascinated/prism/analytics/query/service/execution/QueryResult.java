@@ -21,14 +21,6 @@ public final class QueryResult<R extends QueryRow> extends AbstractList<R> imple
 	}
 
 	/**
-	 * @param <R> the row type
-	 * @return a result with no rows and no columns, for an answer that runs no statement
-	 */
-	public static <R extends QueryRow> QueryResult<R> empty() {
-		return new QueryResult<>(new ColumnPositions(List.of()), List.of());
-	}
-
-	/**
 	 * Finds the position of a column the statement selects.
 	 *
 	 * @param name the column name

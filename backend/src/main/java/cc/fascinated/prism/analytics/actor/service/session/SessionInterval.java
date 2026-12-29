@@ -5,7 +5,6 @@ import cc.fascinated.prism.common.time.TimeRanges;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -50,14 +49,7 @@ public record SessionInterval(String streamId, Scope scope, String partitionKey,
 
 	public enum Scope {
 		ACTOR,
-		PARTITION;
-
-		/**
-		 * @return the value stored in {@code actor_sessions.scope}
-		 */
-		public String wireValue() {
-			return name().toLowerCase(Locale.ROOT);
-		}
+		PARTITION
 	}
 
 	/**
@@ -70,14 +62,7 @@ public record SessionInterval(String streamId, Scope scope, String partitionKey,
 		IDLE,
 		GAP,
 		PENDING,
-		OPEN;
-
-		/**
-		 * @return the value stored in {@code actor_sessions.close_reason}
-		 */
-		public String wireValue() {
-			return name().toLowerCase(Locale.ROOT);
-		}
+		OPEN
 	}
 
 	/**
@@ -113,13 +98,6 @@ public record SessionInterval(String streamId, Scope scope, String partitionKey,
 		activeRanges = List.copyOf(activeRanges);
 		attributes = Map.copyOf(attributes);
 		partitionSegments = List.copyOf(partitionSegments);
-	}
-
-	/**
-	 * @return the milliseconds the actor was active, never more than the connected time of the session
-	 */
-	public long activeMs() {
-		return TimeRanges.totalLength(activeRanges);
 	}
 
 	/**

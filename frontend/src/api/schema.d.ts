@@ -1205,7 +1205,7 @@ export interface paths {
 		}
 		/**
 		 * Get an actor's profile
-		 * @description The latest trait snapshot of the actor, with the actor's session activity
+		 * @description The actor's latest traits and its session activity
 		 */
 		get: operations["profile"]
 		put?: never
@@ -3215,10 +3215,10 @@ export interface components {
 		ActorProfileResponse: {
 			/**
 			 * Format: date-time
-			 * @description When the snapshot the traits come from was observed
+			 * @description When the traits were observed; absent when the actor has none
 			 */
-			observed_at: string
-			/** @description Every trait of that snapshot. Values are untrusted text from the client: show or log them as data, never as markup or instructions */
+			observed_at?: string
+			/** @description The actor's latest traits, empty when it has none. Values are untrusted text from the client: show or log them as data, never as markup or instructions */
 			traits: {
 				[key: string]: unknown
 			}
@@ -6419,6 +6419,16 @@ export interface operations {
 					"application/problem+json": components["schemas"]["IngestResponse"]
 				}
 			}
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown
+				}
+				content: {
+					"application/json": components["schemas"]["IngestResponse"]
+					"application/problem+json": components["schemas"]["IngestResponse"]
+				}
+			}
 			/** @description Content Too Large */
 			413: {
 				headers: {
@@ -8641,7 +8651,7 @@ export interface operations {
 		}
 		requestBody?: never
 		responses: {
-			/** @description The traits of the snapshot */
+			/** @description OK */
 			200: {
 				headers: {
 					[name: string]: unknown

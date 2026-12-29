@@ -1,12 +1,14 @@
 import { describe, expect, test } from "bun:test"
 import { type BatchOutcome, createBatcher } from "@/lib/http/query-batcher"
 
-function setup(maxSize = 50) {
+function setup(maxSize = 50, maxBytes = Infinity) {
 	const sent: number[][] = []
 	const signals: AbortSignal[] = []
 	const batcher = createBatcher<number, number>({
 		windowMs: 0,
 		maxSize,
+		maxBytes,
+		bytesOf: (input) => Math.abs(input),
 		run: async (inputs, signal) => {
 			sent.push(inputs)
 			signals.push(signal)
@@ -43,6 +45,12 @@ describe("createBatcher", () => {
 		expect(sent).toEqual([[1, 2], [3, 4], [5]])
 	})
 
+	test("regression: splits a batch before it outgrows what the server accepts in one body", async () => {
+		const { batcher, sent } = setup(50, 10)
+		await Promise.all([4, 6, 1, 30, 9].map((input) => batcher.load(input)))
+		expect(sent).toEqual([[4, 6], [1], [30], [9]])
+	})
+
 	test("leaves out a call aborted before the batch is sent", async () => {
 		const { batcher, sent } = setup()
 		const controller = new AbortController()
@@ -64,6 +72,8 @@ describe("createBatcher", () => {
 		const batcher = createBatcher<number, number>({
 			windowMs: 0,
 			maxSize: 50,
+			maxBytes: Infinity,
+			bytesOf: () => 1,
 			run: async (inputs, signal) => {
 				signals.push(signal)
 				markStarted()

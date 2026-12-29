@@ -2,7 +2,7 @@ import { gamePlaceholder } from "@/lib/queries/games/game-placeholder"
 import { queryOptions } from "@tanstack/react-query"
 import { type TimeRange, resolveTimeRange } from "@/lib/format/time-range"
 import {
-	fetchGameAnalytics,
+	loadGameAnalytics,
 	type GameAnalyticsRequest,
 	type GameAnalyticsResponse,
 } from "@/lib/queries/games/game-analytics"
@@ -164,11 +164,11 @@ export function serverTelemetryQuery(
 			range,
 			shape,
 		}),
-		queryFn: ({ signal }) =>
-			fetchGameAnalytics(
+		queryFn: (context) =>
+			loadGameAnalytics(
 				projectId,
 				serverTelemetryRequest(metric, resolveAt(range, new Date()), shape),
-				signal
+				context
 			),
 	})
 }
@@ -604,16 +604,16 @@ export function serverAnalyticsQuery(
 			template,
 			range,
 		}),
-		queryFn: ({ signal }) => {
+		queryFn: (context) => {
 			const instants = resolveAt(range, new Date())
-			return fetchGameAnalytics(
+			return loadGameAnalytics(
 				projectId,
 				{
 					...template,
 					from: instants.from.toISOString(),
 					to: instants.to.toISOString(),
 				},
-				signal
+				context
 			)
 		},
 	})

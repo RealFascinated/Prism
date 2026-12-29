@@ -8,6 +8,7 @@ import cc.fascinated.prism.analytics.ingest.parse.ParsedEvent;
 import cc.fascinated.prism.analytics.ingest.service.ManagedKeyRegistry;
 import cc.fascinated.prism.analytics.ingest.validation.actor.ActorBatchContext;
 import cc.fascinated.prism.analytics.ingest.validation.actor.ActorContextValidator;
+import cc.fascinated.prism.analytics.ingest.validation.actor.IngestCatalogue.CataloguedEvent;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventDescriptor;
 import cc.fascinated.prism.common.geo.CountryLookup;
 import cc.fascinated.prism.common.time.Rfc3339;
@@ -66,7 +67,7 @@ public class EventValidator {
 	 */
 	public ValidationResult validate(List<ParsedEvent> events, Instant receivedAt, Duration skew,
 		ActorBatchContext batch) {
-		boolean managed = !batch.managedKeys().isEmpty();
+		boolean managed = !batch.catalogue().managedKeys().isEmpty();
 		List<ValidatedEvent> accepted = new ArrayList<>(events.size());
 		int[] acceptedIndexes = managed ? new int[events.size()] : null;
 		List<RejectedEvent> rejected = new ArrayList<>();
@@ -95,7 +96,7 @@ public class EventValidator {
 		List<RejectedEvent> rejected, ActorBatchContext batch) {
 		Map<String, ManagedKeyRegistry> rejecting = new LinkedHashMap<>();
 		Map<String, ManagedKeyRegistry> dropping = new LinkedHashMap<>();
-		batch.managedKeys().forEach((key, registry) ->
+		batch.catalogue().managedKeys().forEach((key, registry) ->
 			(registry.dropsUnregistered() ? dropping : rejecting).put(key, registry));
 		dropRefusedValues(accepted, dropping, batch.projectId());
 		if (rejecting.isEmpty()) {
@@ -109,7 +110,7 @@ public class EventValidator {
 		Map<String, List<ManagedKeyCheck.OwnedValue>> ownedValuesByKey = new LinkedHashMap<>();
 		Map<String, ManagedKeyRegistry> owned = new LinkedHashMap<>();
 		Map<String, String> ownerKeys = new LinkedHashMap<>();
-		batch.managedKeyOwners().forEach((key, ownerKey) -> {
+		batch.catalogue().managedKeyOwners().forEach((key, ownerKey) -> {
 			if (rejecting.containsKey(key)) {
 				owned.put(key, rejecting.get(key));
 				ownedValuesByKey.put(key, new ArrayList<>());
@@ -209,15 +210,15 @@ public class EventValidator {
 		String eventName = validateEventName(event.eventName());
 		Instant timestamp = validateTimestamp(event.timestamp(), receivedAt, skew);
 		Double value = validateValue(event);
-		EventDescriptor descriptor = batch.eventsByName().get(eventName);
+		CataloguedEvent catalogued = batch.catalogue().event(eventName);
+		EventDescriptor descriptor = catalogued == null ? null : catalogued.descriptor();
 		int propertyLimit = properties.maxPropertiesPerEvent() - (descriptor == null ? 0 : descriptor.enriched().size());
 		Map<String, Object> eventProperties = validateProperties(event.properties(), propertyLimit);
 		Optional<String> transientAddress = validateClientIp(event.clientIp(), eventName, descriptor,
 			eventProperties, batch);
 		ActorPair pair = validateActorPair(event, batch);
-		Map<String, Object> normalized = pair == null
-			? actorContextValidator.validate(eventName, eventProperties, null, null, batch)
-			: actorContextValidator.validate(eventName, eventProperties, pair.rules(), pair.id(), batch);
+		Map<String, Object> normalized = actorContextValidator.validate(eventName, catalogued, eventProperties,
+			pair == null ? null : pair.rules(), pair == null ? null : pair.id(), batch.catalogue());
 		countryOf(descriptor, transientAddress, batch).ifPresent((country) -> normalized.put(COUNTRY_KEY, country));
 		if (pair == null) {
 			return new ValidatedEvent(eventName, timestamp, value, ActorKindNames.UNATTRIBUTED, "", normalized);

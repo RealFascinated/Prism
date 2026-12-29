@@ -2,19 +2,18 @@ package cc.fascinated.prism.analytics.actor.service.maintenance;
 
 import static cc.fascinated.prism.support.ActorFixtures.bindingRows;
 import static cc.fascinated.prism.support.ActorFixtures.daysAgo;
-import static cc.fascinated.prism.support.SessionFixtures.KIND;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Acquisition;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Identity;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Mode;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Stream;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.StreamKeys;
+import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository;
-import cc.fascinated.prism.analytics.actor.service.ActorActivityNames;
 import cc.fascinated.prism.analytics.clickhouse.maintenance.ClickHouseMutations;
+import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.support.ActorFixtures;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
@@ -37,6 +36,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 class FirstTouchMaintenanceTests extends IntegrationTestBase {
 
+	private static final String KIND = "actor";
 	private static final String FIRST_ACTIVITY_EVENT = "network.join";
 	private static final String OTHER_KIND = "party";
 
@@ -50,7 +50,7 @@ class FirstTouchMaintenanceTests extends IntegrationTestBase {
 	private ActorKindRepository actorKindRepository;
 
 	@Autowired
-	private ActorActivityNames actorActivityNames;
+	private PackRegistry packs;
 
 	@Autowired
 	private PlatformTransactionManager transactionManager;
@@ -70,7 +70,7 @@ class FirstTouchMaintenanceTests extends IntegrationTestBase {
 		insertJoin(projectId, KIND, "a1", daysAgo(10), 365, "{\"join_host\":\"first.example\",\"country\":\"GB\"}");
 		insertJoin(projectId, KIND, "a1", daysAgo(5), 365, "{\"join_host\":\"second.example\",\"country\":\"FR\"}");
 
-		firstTouchMaintenance.install(projectId);
+		install(projectId, KIND);
 
 		Map<String, String> touches = ActorFixtures.firstTouches(client, projectId, KIND, "a1");
 		assertThat(touches.get("join_host")).isEqualTo("1:first.example");
@@ -86,11 +86,11 @@ class FirstTouchMaintenanceTests extends IntegrationTestBase {
 	void lateEarlierActivityReplacesTheFirstTouchOnTheNextInstall() {
 		UUID projectId = minecraftProject(365);
 		insertJoin(projectId, KIND, "a7", daysAgo(5), 365, "{\"join_host\":\"later.example\"}");
-		firstTouchMaintenance.install(projectId);
+		install(projectId, KIND);
 		assertThat(ActorFixtures.firstTouches(client, projectId, KIND, "a7").get("join_host")).isEqualTo("1:later.example");
 
 		insertJoin(projectId, KIND, "a7", daysAgo(10), 365, "{\"join_host\":\"earlier.example\"}");
-		firstTouchMaintenance.install(projectId);
+		install(projectId, KIND);
 
 		assertThat(ActorFixtures.firstTouches(client, projectId, KIND, "a7").get("join_host")).isEqualTo("1:earlier.example");
 	}
@@ -106,7 +106,8 @@ class FirstTouchMaintenanceTests extends IntegrationTestBase {
 		insertJoin(projectId, KIND, "a9", daysAgo(10), 365, "{\"join_host\":\"mine.example\"}");
 		insertJoin(projectId, OTHER_KIND, "a9", daysAgo(20), 365, "{\"join_host\":\"theirs.example\"}");
 
-		firstTouchMaintenance.install(projectId);
+		install(projectId, KIND);
+		install(projectId, OTHER_KIND);
 
 		assertThat(ActorFixtures.firstTouches(client, projectId, KIND, "a9").get("join_host")).isEqualTo("1:mine.example");
 		assertThat(ActorFixtures.firstTouches(client, projectId, OTHER_KIND, "a9").get("join_host")).isEqualTo("1:theirs.example");
@@ -120,7 +121,7 @@ class FirstTouchMaintenanceTests extends IntegrationTestBase {
 		UUID projectId = minecraftProject(365);
 		insertJoin(projectId, KIND, "a3", daysAgo(40), 365, "{\"join_host\":\"old.example\"}");
 		insertJoin(projectId, KIND, "a3", daysAgo(10), 365, "{\"join_host\":\"kept.example\"}");
-		firstTouchMaintenance.install(projectId);
+		install(projectId, KIND);
 		assertThat(ActorFixtures.firstTouches(client, projectId, KIND, "a3").get("join_host")).isEqualTo("1:old.example");
 
 		jdbcTemplate.update("UPDATE projects SET retention_days = 30 WHERE id = ?", projectId);
@@ -136,7 +137,7 @@ class FirstTouchMaintenanceTests extends IntegrationTestBase {
 	void extendingRetentionPreservesAGapInsteadOfReseeding() {
 		UUID projectId = minecraftProject(5);
 		insertJoin(projectId, KIND, "a4", daysAgo(3), 5, "{\"join_host\":\"later.example\"}");
-		firstTouchMaintenance.install(projectId);
+		install(projectId, KIND);
 		new ClickHouseMutations(client).run("ALTER TABLE actor_first_touch DELETE WHERE project_id = "
 			+ "{projectId:UUID}", Map.of("projectId", projectId.toString()));
 		assertThat(ActorFixtures.firstTouches(client, projectId, KIND, "a4")).isEmpty();
@@ -155,7 +156,7 @@ class FirstTouchMaintenanceTests extends IntegrationTestBase {
 		UUID projectId = minecraftProject(365);
 		long epochBefore = actorKindRepository.findOfProject(projectId, KIND).orElseThrow().getEpoch();
 
-		firstTouchMaintenance.install(projectId);
+		install(projectId, KIND);
 
 		assertThat(actorKindRepository.findOfProject(projectId, KIND).orElseThrow().getEpoch()).isEqualTo(epochBefore);
 	}
@@ -183,7 +184,10 @@ class FirstTouchMaintenanceTests extends IntegrationTestBase {
 		String rules = objectMapper.writeValueAsString(rulesFor(kind));
 		new TransactionTemplate(transactionManager).executeWithoutResult(
 			(status) -> actorKindRepository.insertIfAbsent(projectId, kind, rules));
-		actorActivityNames.publish(projectId, kind, 1L, rulesFor(kind));
+	}
+
+	private void install(UUID projectId, String kind) {
+		firstTouchMaintenance.install(projectId, kind, packs.require("minecraft"), rulesFor(kind), 1);
 	}
 
 	/**

@@ -1,13 +1,10 @@
 package cc.fascinated.prism.analytics.query.compiler.actor.presence;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
-import cc.fascinated.prism.analytics.pack.model.ProjectPack;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorCoverage;
-import cc.fascinated.prism.analytics.query.compiler.actor.ActorQueryCompiler;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorScan;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryErrors;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
-import cc.fascinated.prism.common.time.UtcDays;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -33,7 +30,6 @@ public final class ActorPresenceCompiler {
 	 * Checks the request against the kind's rules and the limits, and builds the immutable plan.
 	 *
 	 * @param projectId  the authorized project
-	 * @param pack       the project's type pack, which declares the first-activity events
 	 * @param rules      the kind's published rules
 	 * @param request    the parsed presence options
 	 * @param retentionDays the project's retention in days
@@ -42,7 +38,7 @@ public final class ActorPresenceCompiler {
 	 * @throws cc.fascinated.prism.common.exception.ApiException 400 {@code invalid_query} when the request breaks a rule or
 	 *                                                        a limit
 	 */
-	public static ActorPresencePlan plan(UUID projectId, ProjectPack pack, ActorRules rules, ActorPresenceRequest request,
+	public static ActorPresencePlan plan(UUID projectId, ActorRules rules, ActorPresenceRequest request,
 		int retentionDays, QueryProperties properties) {
 		if (!request.from().isBefore(request.to())) {
 			throw QueryErrors.invalid("from must be before to");
@@ -74,20 +70,20 @@ public final class ActorPresenceCompiler {
 		if (limit < 1 || limit > properties.maxGroups()) {
 			throw QueryErrors.invalid("limit must be from 1 to " + properties.maxGroups());
 		}
-		if (request.measure() == PresenceMeasure.PRESENCE_SERIES && request.buckets() == null) {
-			throw new IllegalStateException("presence_series needs a bucket window");
+		long bucketFrom = request.from().toEpochMilli();
+		long bucketWidth = 0;
+		int bucketCount = 0;
+		if (request.measure() == PresenceMeasure.PRESENCE_SERIES) {
+			bucketFrom = request.buckets().fromMillis();
+			bucketWidth = request.buckets().interval().seconds() * 1000L;
+			bucketCount = (int) ((request.buckets().toMillis() - bucketFrom) / bucketWidth);
 		}
-		long bucketWidth = request.measure() == PresenceMeasure.PRESENCE_SERIES ? request.buckets().interval().seconds() * 1000L : 0L;
-		long bucketFrom = request.measure() == PresenceMeasure.PRESENCE_SERIES ? request.buckets().fromMillis() : request.from().toEpochMilli();
-		int bucketCount = request.measure() == PresenceMeasure.PRESENCE_SERIES
-			? (int) ((request.buckets().toMillis() - bucketFrom) / bucketWidth) : 0;
 		List<String> qualifyingNames = rules.streams() == null || rules.streams().isEmpty()
 			? (rules.activity() == null ? List.of() : List.copyOf(rules.activity()))
 			: rules.streams().stream().flatMap((stream) -> Stream.of(stream.join(), stream.heartbeat()))
 				.distinct().toList();
-		List<String> firstActivityNames = pack.firstActivityNames();
-		return new ActorPresencePlan(projectId, rules.kind(), request.measure(), qualifyingNames, firstActivityNames,
-			rules.partition(), request.partitionValue(), request.byServer(), request.from(), request.to(), bucketFrom,
+		return new ActorPresencePlan(projectId, rules.kind(), request.measure(), qualifyingNames,
+			request.partitionValue(), request.byServer(), request.from(), request.to(), bucketFrom,
 			bucketWidth, bucketCount, dimension, request.windowMembership(), limit, retentionDays);
 	}
 
@@ -108,30 +104,25 @@ public final class ActorPresenceCompiler {
 
 	/**
 	 * Binds a plan to the snapshot. The retained scan starts at the retention floor, or at the first history day when the
-	 * retention has cut into history, and runs through the as-of day. Days after the watermark's settled day are read raw.
+	 * retention has cut into history, and runs through the as-of day.
 	 *
 	 * @param plan       the validated plan
-	 * @param coverage   the snapshot's watermark, history start, backfill state and pinned revisions
+	 * @param coverage   the snapshot's watermark, history start and pinned revisions
 	 * @param asOf       the instant the answer is current at: the watermark, or an earlier covered instant
 	 * @param properties the query limits
 	 * @return the status and the scan; no statement is built when the status is not {@code ok}
 	 */
 	public static CompiledActorPresence compile(ActorPresencePlan plan, ActorCoverage coverage, Instant asOf,
 		QueryProperties properties) {
-		if (!coverage.backfilled()) {
+		if (coverage.fenced()) {
 			return new CompiledActorPresence(CompiledActorPresence.BUILDING, null);
 		}
 		LocalDate asOfDay = LocalDate.ofInstant(asOf, ZoneOffset.UTC);
-		LocalDate historyFrom = coverage.historyFromDay();
-		LocalDate scanFrom = ActorQueryCompiler.scanFrom(asOfDay, plan.retentionDays(), historyFrom);
+		LocalDate scanFrom = coverage.scanFrom(plan.retentionDays());
 		LocalDate relationEnd = asOfDay.plusDays(1);
 		long scanDays = ChronoUnit.DAYS.between(scanFrom, relationEnd);
-		LocalDate completeEnd = plan.partitionValue() == null && !plan.byServer()
-			? UtcDays.max(scanFrom, UtcDays.min(coverage.provisionalFrom(), relationEnd))
-			: scanFrom;
-		ActorScan scan = new ActorScan(scanFrom, relationEnd, completeEnd, LocalDate.ofInstant(plan.from(), ZoneOffset.UTC),
-			LocalDate.ofInstant(plan.to(), ZoneOffset.UTC), asOf, coverage.publishedRevision(),
-			coverage.publishedRulesRevision());
+		ActorScan scan = new ActorScan(scanFrom, relationEnd, LocalDate.ofInstant(plan.from(), ZoneOffset.UTC),
+			LocalDate.ofInstant(plan.to(), ZoneOffset.UTC), asOf, coverage.pins());
 		if (scanDays > properties.retainedScanBudget().toDays()) {
 			return new CompiledActorPresence(CompiledActorPresence.OVER_BUDGET, scan);
 		}

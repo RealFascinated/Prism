@@ -4,34 +4,26 @@ import static cc.fascinated.prism.support.Problems.assertProblem;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
-import cc.fascinated.prism.analytics.actor.service.ActorActivityNames;
-import cc.fascinated.prism.analytics.actor.service.maintenance.ActorDayBackfillService;
-import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.CloseReason;
-import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.Scope;
-import cc.fascinated.prism.analytics.actor.service.session.SessionRow;
-import cc.fascinated.prism.analytics.pack.service.PackRegistry;
-import cc.fascinated.prism.common.time.TimeRanges;
-import cc.fascinated.prism.common.time.TimeRanges.Range;
 import cc.fascinated.prism.support.AccountFixtures.Account;
+import cc.fascinated.prism.support.ActorFixtures.EventRow;
 import cc.fascinated.prism.support.ActorFixtures;
-import cc.fascinated.prism.support.ActorKindFixtures;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.EventFixtures;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
-import cc.fascinated.prism.support.SessionFixtures;
+import cc.fascinated.prism.support.TestActorEngine;
 import com.clickhouse.client.api.Client;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -44,19 +36,14 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 	private static final String NEWER_REVISION = "018f3c2a-7b8c-7d4e-9f10-000000000002";
 	private static final String PLAYER_UUID = "123e4567-e89b-42d3-a456-426614174000";
 	private static final String SERVER_UUID = "018f3c2a-7b8c-7d4e-9f10-0123456789ab";
+	private static final String ON_SERVER = "{\"server\":\"" + SERVER_UUID + "\"}";
 	private static final String QUIET_UUID = "223e4567-e89b-42d3-a456-426614174000";
 	private static final String NETWORK_ONLY_UUID = "323e4567-e89b-42d3-a456-426614174000";
 	private static final long ONE_HOUR_MILLIS = 3_600_000L;
 	private static final long TWENTY_MINUTES_MILLIS = 1_200_000L;
 
 	@Autowired
-	private ActorDayBackfillService backfill;
-
-	@Autowired
-	private ActorActivityNames activityNames;
-
-	@Autowired
-	private PackRegistry packs;
+	private ApplicationContext context;
 
 	@Autowired
 	private Client client;
@@ -137,6 +124,7 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 		assertThat(profile(projectId, "actor", "a1").get("traits").get("rank").asString()).isEqualTo("1");
 		assertThat(profile(projectId, "visitor", "a1").get("traits").get("rank").asString()).isEqualTo("vip");
 		assertThat(profile(otherProjectId, "actor", "a1").get("traits").get("rank").asString()).isEqualTo("9");
+		new TestActorEngine(context, now).publish(projectId);
 		assertProblem(profileReply(projectId, "actor", "b2"), 404, "actor_profile_not_found");
 	}
 
@@ -161,20 +149,14 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 		assertThat(profile(minecraftProjectId, "player", PLAYER_UUID).get("activity").get("status").asString())
 			.isEqualTo("building");
 
-		buildActivityCoverage(minecraftProjectId);
 		Instant backendStart = now.minus(5, ChronoUnit.HOURS);
 		Instant networkStart = now.minus(2, ChronoUnit.HOURS);
-		List<Range> backendActive = List.of(new Range(backendStart.plus(30, ChronoUnit.MINUTES).toEpochMilli(),
-			backendStart.plus(50, ChronoUnit.MINUTES).toEpochMilli()));
-		SessionFixtures.insertStoredSessions(client, List.of(
-			session(minecraftProjectId, PLAYER_UUID, "backend", Scope.ACTOR, "", backendStart,
-				backendStart.plus(1, ChronoUnit.HOURS), backendActive),
-			session(minecraftProjectId, PLAYER_UUID, "network", Scope.ACTOR, "", networkStart,
-				networkStart.plus(1, ChronoUnit.HOURS), List.of()),
-			session(minecraftProjectId, PLAYER_UUID, "backend", Scope.PARTITION, SERVER_UUID, backendStart,
-				backendStart.plus(1, ChronoUnit.HOURS), backendActive),
-			session(otherProjectId, PLAYER_UUID, "backend", Scope.ACTOR, "", now.minus(3, ChronoUnit.HOURS),
-				now.minus(2, ChronoUnit.HOURS), List.of())));
+		visitWithTwentyActiveMinutes(minecraftProjectId, PLAYER_UUID, backendStart);
+		connect(minecraftProjectId, "network", PLAYER_UUID, networkStart, networkStart.plus(1, ChronoUnit.HOURS));
+		connect(otherProjectId, "player", PLAYER_UUID, now.minus(3, ChronoUnit.HOURS), now.minus(2, ChronoUnit.HOURS));
+		TestActorEngine engine = new TestActorEngine(context, now);
+		engine.publish(minecraftProjectId);
+		engine.publish(otherProjectId);
 
 		JsonNode activity = profile(minecraftProjectId, "player", PLAYER_UUID).get("activity");
 		assertThat(activity.get("status").asString()).isEqualTo("ok");
@@ -187,21 +169,25 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 			.isCloseTo(networkStart.plus(1, ChronoUnit.HOURS), within(1, ChronoUnit.SECONDS));
 
 		assertThat(profile(minecraftProjectId, "player", QUIET_UUID).get("activity")).isNull();
-		assertProblem(profileReply(otherProjectId, "player", PLAYER_UUID), 404, "actor_profile_not_found");
+		JsonNode elsewhere = profile(otherProjectId, "player", PLAYER_UUID);
+		assertThat(elsewhere.get("activity").get("sessions").asLong()).isEqualTo(1L);
+		assertThat(elsewhere.get("traits").isEmpty()).as("an actor that never sent traits").isTrue();
+		assertProblem(profileReply(otherProjectId, "player", QUIET_UUID), 404, "actor_profile_not_found");
 	}
 
 	@Test
 	void regressionPlayerHistoryDropsDuplicateProxyVisitsButKeepsSwitches() throws Exception {
 		UUID project = ProjectFixtures.createProject(owner, orgId, "switches", "switches", null, "minecraft");
-		buildActivityCoverage(project);
 		Instant start = now.minus(2, ChronoUnit.HOURS);
 		Instant transfer = start.plusSeconds(600);
 		Instant end = transfer.plusSeconds(300);
-		SessionFixtures.insertStoredSessions(client, List.of(
-			session(project, PLAYER_UUID, "network", Scope.ACTOR, "", start, end, List.of()),
-			session(project, PLAYER_UUID, "backend", Scope.PARTITION, SERVER_UUID, start, transfer.plusMillis(100), List.of()),
-			session(project, PLAYER_UUID, "network", Scope.PARTITION, "unknown-server", start.plusMillis(200), transfer, List.of()),
-			session(project, PLAYER_UUID, "network", Scope.PARTITION, "unknown-server", transfer, end, List.of())));
+		connect(project, "player", PLAYER_UUID, start, transfer.plusMillis(100));
+		event(project, "network.join", PLAYER_UUID, start.plusMillis(200), "{\"to_server\":\"lobby\"}");
+		heartbeats(project, "network", PLAYER_UUID, start, transfer, "{}");
+		event(project, "network.switch", PLAYER_UUID, transfer, "{\"from_server\":\"lobby\",\"to_server\":\"survival\"}");
+		heartbeats(project, "network", PLAYER_UUID, transfer, end, "{}");
+		event(project, "network.quit", PLAYER_UUID, end, "{}");
+		new TestActorEngine(context, now).publish(project);
 
 		JsonNode visits = owner.client().get("/api/v1/projects/" + project + "/actors/players/" + PLAYER_UUID
 			+ "/activity?from=" + start + "&to=" + end).body().get("visits");
@@ -214,7 +200,6 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 	@Test
 	void playerHistoryClipsBothEndsAndKeepsServerVisitsOutOfNetworkHours() throws Exception {
 		UUID project = ProjectFixtures.createProject(owner, orgId, "history", "history", null, "minecraft");
-		buildActivityCoverage(project);
 		Instant boundary = now.truncatedTo(ChronoUnit.HOURS).minus(2, ChronoUnit.HOURS);
 		insertHistorySessions(project, boundary);
 		Reply reply = owner.client().get("/api/v1/projects/" + project + "/actors/players/" + PLAYER_UUID
@@ -231,7 +216,6 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 	@Test
 	void playerHistoryStatisticsAndEventsAreReadFromTheWindow() throws Exception {
 		UUID project = ProjectFixtures.createProject(owner, orgId, "statistics", "statistics", null, "minecraft");
-		buildActivityCoverage(project);
 		Instant boundary = now.truncatedTo(ChronoUnit.HOURS).minus(2, ChronoUnit.HOURS);
 		insertHistorySessions(project, boundary);
 		client.execute("""
@@ -264,22 +248,14 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 		registerServer(minecraftProjectId, SERVER_UUID);
 		ingest(minecraftProjectId, playerTrait(PLAYER_UUID, now.minus(1, ChronoUnit.HOURS)),
 			playerTrait(QUIET_UUID, now.minus(1, ChronoUnit.HOURS)));
-		buildActivityCoverage(minecraftProjectId);
-		Instant backendStart = now.minus(5, ChronoUnit.HOURS);
-		Instant networkStart = now.minus(2, ChronoUnit.HOURS);
-		List<Range> backendActive = List.of(new Range(backendStart.plus(30, ChronoUnit.MINUTES).toEpochMilli(),
-			backendStart.plus(50, ChronoUnit.MINUTES).toEpochMilli()));
-		SessionFixtures.insertStoredSessions(client, List.of(
-			session(minecraftProjectId, PLAYER_UUID, "backend", Scope.ACTOR, "", backendStart,
-				backendStart.plus(1, ChronoUnit.HOURS), backendActive),
-			session(minecraftProjectId, PLAYER_UUID, "network", Scope.ACTOR, "", networkStart,
-				networkStart.plus(1, ChronoUnit.HOURS), List.of()),
-			session(minecraftProjectId, PLAYER_UUID, "backend", Scope.PARTITION, SERVER_UUID, backendStart,
-				backendStart.plus(1, ChronoUnit.HOURS), backendActive),
-			session(minecraftProjectId, NETWORK_ONLY_UUID, "network", Scope.ACTOR, "", now.minus(4, ChronoUnit.HOURS),
-				now.minus(1, ChronoUnit.HOURS), List.of()),
-			session(otherProjectId, PLAYER_UUID, "backend", Scope.ACTOR, "", now.minus(5, ChronoUnit.HOURS),
-				now.minus(10, ChronoUnit.MINUTES), backendActive)));
+		visitWithTwentyActiveMinutes(minecraftProjectId, PLAYER_UUID, now.minus(5, ChronoUnit.HOURS));
+		connect(minecraftProjectId, "network", PLAYER_UUID, now.minus(2, ChronoUnit.HOURS), now.minus(1, ChronoUnit.HOURS));
+		connect(minecraftProjectId, "network", NETWORK_ONLY_UUID, now.minus(4, ChronoUnit.HOURS),
+			now.minus(1, ChronoUnit.HOURS));
+		connect(otherProjectId, "player", PLAYER_UUID, now.minus(5, ChronoUnit.HOURS), now.minus(10, ChronoUnit.MINUTES));
+		TestActorEngine engine = new TestActorEngine(context, now);
+		engine.publish(minecraftProjectId);
+		engine.publish(otherProjectId);
 
 		JsonNode ranking = ranking(minecraftProjectId, "");
 		assertThat(ranking.get("status").asString()).isEqualTo("ok");
@@ -309,13 +285,12 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 	@Test
 	void theRetentionRankingOrdersGroupsLimitsAndRejectsABadLimit() throws Exception {
 		UUID minecraftProjectId = ProjectFixtures.createProject(owner, orgId, "retention-ranking", "retention-ranking", null, "minecraft");
-		activityNames.publish(minecraftProjectId, "player", 1, packs.require("minecraft").presets().get("minecraft"));
 		LocalDate cohortDay = LocalDate.ofInstant(now, ZoneOffset.UTC).minusDays(20);
 		seedCountryEntrants(minecraftProjectId, "FR", 20, 12, cohortDay);
 		seedCountryEntrants(minecraftProjectId, "DE", 20, 10, cohortDay);
 		seedCountryEntrants(minecraftProjectId, "US", 3, 3, cohortDay);
-		seedUnknownEntrant(minecraftProjectId, cohortDay);
-		buildActivityCoverage(minecraftProjectId);
+		event(minecraftProjectId, "network.join", "unknown-actor", noon(cohortDay), "{}");
+		new TestActorEngine(context, now).publish(minecraftProjectId);
 
 		Reply reply = retentionRankingReply(minecraftProjectId, cohortDay, "");
 		assertThat(reply.status()).as(String.valueOf(reply.body())).isEqualTo(200);
@@ -364,25 +339,17 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 	}
 
 	private void seedCountryEntrants(UUID project, String country, int entrants, int returned, LocalDate cohortDay) {
-		long cohortMs = cohortDay.atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli();
-		long returnMs = cohortDay.plusDays(7).atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli();
 		for (int index = 0; index < entrants; index++) {
 			String actorId = country + "-" + index;
-			ActorFixtures.seedFirstTouch(client, project, "player", "country", actorId, true, country, cohortMs);
-			ActorFixtures.insertEvent(client, project, "player", "player.join", actorId, cohortMs, cohortMs + 1_000,
-				"{}");
+			event(project, "network.join", actorId, noon(cohortDay), "{\"country\":\"" + country + "\"}");
 			if (index < returned) {
-				ActorFixtures.insertEvent(client, project, "player", "player.join", actorId, returnMs, returnMs + 1_000,
-					"{}");
+				event(project, "network.join", actorId, noon(cohortDay.plusDays(7)), "{}");
 			}
 		}
 	}
 
-	private void seedUnknownEntrant(UUID project, LocalDate cohortDay) {
-		long cohortMs = cohortDay.atTime(12, 0).toInstant(ZoneOffset.UTC).toEpochMilli();
-		ActorFixtures.seedFirstTouch(client, project, "player", "country", "unknown-actor", false, "", cohortMs);
-		ActorFixtures.insertEvent(client, project, "player", "player.join", "unknown-actor", cohortMs, cohortMs + 1_000,
-			"{}");
+	private static Instant noon(LocalDate day) {
+		return day.atTime(12, 0).toInstant(ZoneOffset.UTC);
 	}
 
 	private void registerServer(UUID minecraftProjectId, String serverId) throws Exception {
@@ -399,39 +366,63 @@ class ActorProfileEndpointTests extends IntegrationTestBase {
 			+ "\",\"player_name\":\"Steve\",\"server\":\"" + SERVER_UUID + "\",\"rank\":\"vip\"}}";
 	}
 
-	/**
-	 * Marks the player kind's snapshot complete at the current time with its retained history backfilled, so the activity
-	 * can be read.
-	 *
-	 * @param minecraftProjectId the project whose player kind is built
-	 */
-	private void buildActivityCoverage(UUID minecraftProjectId) {
-		int retentionDays = jdbcTemplate.queryForObject("SELECT retention_days FROM projects WHERE id = ?", Integer.class,
-			minecraftProjectId);
-		Timestamp watermark = Timestamp.from(now);
-		jdbcTemplate.update("UPDATE actor_kinds SET published_revision = 1, history_from = ?, receipt_until = ?, built_at = ? "
-			+ "WHERE project_id = ? AND kind = 'player'", Timestamp.from(now.minus(retentionDays, ChronoUnit.DAYS)),
-			watermark, watermark, minecraftProjectId);
-		ActorKindFixtures.backfillActivityMonths(backfill, minecraftProjectId, "player", retentionDays, now);
-	}
-
 	private void insertHistorySessions(UUID project, Instant boundary) {
-		Instant start = boundary.minusSeconds(3600);
-		Instant end = boundary.plusSeconds(3600);
-		List<Range> active = List.of(new Range(start.toEpochMilli(), boundary.plusSeconds(60).toEpochMilli()));
-		SessionFixtures.insertStoredSessions(client, List.of(
-			session(project, PLAYER_UUID, "backend", Scope.ACTOR, "", start, end, active),
-			session(project, PLAYER_UUID, "backend", Scope.PARTITION, SERVER_UUID, start, end, active),
-			session(project, QUIET_UUID, "backend", Scope.ACTOR, "", start, end, active)));
+		for (String playerId : List.of(PLAYER_UUID, QUIET_UUID)) {
+			visit(project, playerId, boundary.minusSeconds(3600), boundary.plusSeconds(3600), boundary.minusSeconds(3600),
+				boundary.plusSeconds(60));
+		}
+		new TestActorEngine(context, now).publish(project);
 	}
 
-	private static SessionRow session(UUID projectId, String playerId, String streamId, Scope scope, String partitionKey,
-		Instant start, Instant end, List<Range> activeRanges) {
-		List<Range> connectedRanges = List.of(new Range(start.toEpochMilli(), end.toEpochMilli()));
-		return new SessionRow(projectId, "player", playerId, streamId, scope, partitionKey, 1L, false,
-			start.toEpochMilli(), end.toEpochMilli(), end.toEpochMilli(), connectedRanges, activeRanges,
-			TimeRanges.totalLength(activeRanges), CloseReason.QUIT, false, false, false, Map.of(),
-			SessionFixtures.RETENTION_DAYS);
+	private void visitWithTwentyActiveMinutes(UUID project, String playerId, Instant start) {
+		visit(project, playerId, start, start.plus(1, ChronoUnit.HOURS), start.plus(30, ChronoUnit.MINUTES),
+			start.plus(50, ChronoUnit.MINUTES));
+	}
+
+	/**
+	 * Stores a visit to the test's server whose player was active only during a part of it.
+	 */
+	private void visit(UUID project, String playerId, Instant start, Instant end, Instant activeFrom, Instant activeUntil) {
+		event(project, "player.join", playerId, start, ON_SERVER);
+		heartbeats(project, "player", playerId, start, activeFrom, ON_SERVER);
+		heartbeats(project, "player", playerId, activeFrom, activeUntil,
+			"{\"server\":\"" + SERVER_UUID + "\",\"active_ms\":60000,\"window_ms\":60000}");
+		heartbeats(project, "player", playerId, activeUntil, end, ON_SERVER);
+		event(project, "player.quit", playerId, end, ON_SERVER);
+	}
+
+	/**
+	 * Stores a connection without activity, to the test's server when the server itself reports it.
+	 *
+	 * @param project the project
+	 * @param reporter the prefix of the event names, {@code player} for a server or {@code network} for a proxy
+	 * @param playerId the player
+	 * @param start when the player joined
+	 * @param end when the player quit
+	 */
+	private void connect(UUID project, String reporter, String playerId, Instant start, Instant end) {
+		String properties = reporter.equals("player") ? ON_SERVER : "{}";
+		event(project, reporter + ".join", playerId, start, properties);
+		heartbeats(project, reporter, playerId, start, end, properties);
+		event(project, reporter + ".quit", playerId, end, properties);
+	}
+
+	/**
+	 * Stores a heartbeat for every full minute after {@code from}, up to and including {@code until}.
+	 */
+	private void heartbeats(UUID project, String reporter, String playerId, Instant from, Instant until, String properties) {
+		List<EventRow> rows = new ArrayList<>();
+		for (Instant at = from.plusSeconds(60); !at.isAfter(until); at = at.plusSeconds(60)) {
+			rows.add(new EventRow(playerId, at.toEpochMilli(), at.toEpochMilli(), properties));
+		}
+		if (!rows.isEmpty()) {
+			ActorFixtures.insertEvents(client, project, "player", reporter + ".heartbeat", rows);
+		}
+	}
+
+	private void event(UUID project, String eventName, String playerId, Instant at, String properties) {
+		ActorFixtures.insertEvent(client, project, "player", eventName, playerId, at.toEpochMilli(), at.toEpochMilli(),
+			properties);
 	}
 
 	private void ingest(UUID targetProjectId, String... events) throws Exception {

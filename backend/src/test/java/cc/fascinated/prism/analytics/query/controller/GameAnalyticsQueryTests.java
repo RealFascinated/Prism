@@ -2,13 +2,13 @@ package cc.fascinated.prism.analytics.query.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import cc.fascinated.prism.analytics.actor.service.ActorBuildService;
 import cc.fascinated.prism.analytics.game.minecraft.MinecraftProjects;
 import cc.fascinated.prism.support.AccountFixtures.Account;
 import cc.fascinated.prism.support.ActorFixtures;
 import cc.fascinated.prism.support.BrowserClient.Reply;
 import cc.fascinated.prism.support.IntegrationTestBase;
 import cc.fascinated.prism.support.ProjectFixtures;
+import cc.fascinated.prism.support.TestActorEngine;
 import com.clickhouse.client.api.Client;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -21,6 +21,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 
 /**
  * Every curated Minecraft page query, sent as the frontend sends it, against an empty and a populated Minecraft project.
@@ -50,7 +51,7 @@ class GameAnalyticsQueryTests extends IntegrationTestBase {
 	private static final String QUIT = "\"reason\":\"disconnect\",";
 
 	@Autowired
-	private ActorBuildService buildService;
+	private ApplicationContext context;
 
 	@Autowired
 	private Client client;
@@ -73,7 +74,7 @@ class GameAnalyticsQueryTests extends IntegrationTestBase {
 		insertPlayerEvent("player.quit", DAY0.plus(4, ChronoUnit.HOURS), PLAYER_TWO, SURVIVAL, QUIT + ACTIVITY);
 		insertPlayerEvent("player.join", DAY0.plus(25, ChronoUnit.HOURS), PLAYER_ONE, SURVIVAL, "");
 		insertPlayerEvent("player.quit", DAY0.plus(26, ChronoUnit.HOURS), PLAYER_ONE, SURVIVAL, QUIT + ACTIVITY);
-		buildService.runBatch(ActorBuildService.KINDS_PER_RUN);
+		new TestActorEngine(context, Instant.now()).publish(populatedProjectId);
 	}
 
 	private UUID minecraftProject(UUID orgId, String slug) throws Exception {

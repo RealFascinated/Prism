@@ -1,6 +1,6 @@
 package cc.fascinated.prism.analytics.game.minecraft.vote.service;
 
-import cc.fascinated.prism.analytics.game.minecraft.server.model.MinecraftServerRow;
+import cc.fascinated.prism.analytics.game.minecraft.server.model.ServerIngestState;
 import cc.fascinated.prism.analytics.game.minecraft.server.repository.MinecraftServerRepository;
 import cc.fascinated.prism.analytics.game.minecraft.vote.model.MinecraftVoteSiteRow;
 import cc.fascinated.prism.analytics.game.minecraft.vote.repository.MinecraftVoteSiteRepository;
@@ -74,9 +74,9 @@ public class MinecraftVoteSiteRegistry implements ManagedKeyRegistry {
 			return;
 		}
 		Set<UUID> activeServers = new HashSet<>();
-		for (MinecraftServerRow server : serverRepository.findIngestStates(projectId, serverIds)) {
+		for (ServerIngestState server : serverRepository.findIngestStates(projectId, serverIds)) {
 			if (server.isActive()) {
-				activeServers.add(server.getId().id());
+				activeServers.add(server.id());
 			}
 		}
 		Map<String, UUID> eligible = new LinkedHashMap<>();

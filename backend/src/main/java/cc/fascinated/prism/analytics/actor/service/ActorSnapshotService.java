@@ -1,5 +1,7 @@
 package cc.fascinated.prism.analytics.actor.service;
 
+import cc.fascinated.prism.analytics.actor.engine.ActorPins;
+import cc.fascinated.prism.analytics.actor.engine.RoutedNames;
 import cc.fascinated.prism.analytics.actor.model.ActorKindRow;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository;
@@ -11,9 +13,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Pins what a query over one actor kind reads. The kind row is read once, and the published revision it carries is the
- * only revision the query's session reads may use. Rows at or below that revision are never changed by a rebuild, so
- * the ClickHouse reads that follow see the same data however many publications run in between.
+ * Pins what a query over one actor kind reads. The kind row is read once and names the stored rows; a publication only
+ * adds rows this read does not name, so the ClickHouse reads that follow see the same data however many run in between.
  */
 @Service
 public class ActorSnapshotService {
@@ -27,43 +28,27 @@ public class ActorSnapshotService {
 	}
 
 	/**
-	 * Reads the snapshot of one kind for a query window.
+	 * Reads the snapshot of one kind.
 	 *
 	 * @param projectId the project, from the authenticated session
 	 * @param kind the actor kind
-	 * @param from the window start (inclusive)
-	 * @param to the window end (exclusive), after {@code from}
-	 * @return the rules, progress, pinned revision, coverage of the window
+	 * @return the published rules, the stored rows to read and how far they reach
 	 * @throws ApiException 404 {@code actor_kind_not_found} when the project has not enabled the kind
-	 * @throws IllegalArgumentException when {@code to} is not after {@code from}
 	 */
 	@Transactional(readOnly = true)
-	public ActorSnapshot snapshot(UUID projectId, String kind, Instant from, Instant to) {
-		if (!from.isBefore(to)) {
-			throw new IllegalArgumentException("the window end must be after its start");
-		}
+	public ActorSnapshot snapshot(UUID projectId, String kind) {
 		ActorKindRow row = actorKindRepository.findOfProject(projectId, kind).orElseThrow(
 			() -> new ApiException(HttpStatus.NOT_FOUND, "actor_kind_not_found", "Actor kind not found"));
-		ActorRules rules = actorKindService.publishedRules(row);
-		return new ActorSnapshot(rules, row.getPublishedRevision(), row.publishedRulesRevision(), coverage(row));
+		ActorRules rules = actorKindService.readRules(row.getRules());
+		ActorPins pins = new ActorPins(row.getBuild(), row.getGeneration(), row.getRecentGenerations(), row.getReadableFrom(),
+			row.getPublishedRevision(), row.getVoidedRevisions(),
+			row.getFloorDay() == null ? 0 : (int) row.getFloorDay().toEpochDay(), row.getIngestCursor(),
+			RoutedNames.of(row.getRoutedNames(), row.getRoutedPartitions()));
+		return new ActorSnapshot(rules, pins, coverage(row));
 	}
 
 	/**
-	 * Makes a publication visible: advances the published revision and the coverage of the kind in one transaction. The
-	 * guards are the ones the publication read, so a concurrent edit, fence, epoch change or other publication loses.
-	 *
-	 * @param advance the guards the publication read and the values it writes
-	 * @return {@code true} when the kind advanced, {@code false} when a guard failed and nothing changed
-	 */
-	@Transactional
-	public boolean advancePublication(Advance advance) {
-		return actorKindRepository.advancePublication(advance.projectId(), advance.kind(), advance.epoch(),
-			advance.revision(), advance.previousPublishedRevision(), advance.previousReceiptUntil(),
-			advance.publishedRevision(), advance.receiptUntil(), advance.builtAt(), advance.historyFrom()) == 1;
-	}
-
-	/**
-	 * Reports the build and fence state of the kind's data. Query services compare the window with the watermarks.
+	 * Reports the build and fence state of the kind's data.
 	 */
 	private static SessionCoverage coverage(ActorKindRow row) {
 		return new SessionCoverage(row.isFenced(), row.getHistoryFrom(), row.getReceiptUntil(), row.getBuiltAt());
@@ -73,41 +58,27 @@ public class ActorSnapshotService {
 	 * What one kind's snapshot holds.
 	 *
 	 * @param rules the published rules
-	 * @param publishedRevision the revision readers pin for session reads
-	 * @param publishedRulesRevision the rules revision readers pin for first-touch reads
-	 * @param coverage how much of the window the kind's data covers
+	 * @param pins names the stored rows to read
+	 * @param coverage how far the kind's data reaches
 	 */
-	public record ActorSnapshot(ActorRules rules, long publishedRevision, long publishedRulesRevision,
-		SessionCoverage coverage) {
+	public record ActorSnapshot(ActorRules rules, ActorPins pins, SessionCoverage coverage) {
 	}
 
 	/**
-	 * How the kind's data covers a window.
+	 * How far the kind's data reaches.
 	 *
 	 * @param fenced whether maintenance has suspended reads of the kind
 	 * @param historyFrom the first instant the kind's history covers, or {@code null} before the first build
-	 * @param receiptUntil the exclusive receipt watermark the data covers up to, or {@code null} before the first build
+	 * @param receiptUntil the instant the data covers up to, or {@code null} before the first build
 	 * @param builtAt when the data was last built, or {@code null} before the first build
 	 */
 	public record SessionCoverage(boolean fenced, Instant historyFrom, Instant receiptUntil, Instant builtAt) {
-	}
 
-	/**
-	 * The guards a publication read and the values it writes.
-	 *
-	 * @param projectId the project
-	 * @param kind the actor kind
-	 * @param epoch the epoch the publication read
-	 * @param revision the rules revision the publication read
-	 * @param previousPublishedRevision the published revision the publication read
-	 * @param previousReceiptUntil the receipt watermark the publication read, or {@code null} before the first build
-	 * @param publishedRevision the revision the publication wrote
-	 * @param receiptUntil the new receipt watermark
-	 * @param builtAt the build time the publication froze
-	 * @param historyFrom the first instant the kind's history covers, recorded only when none is recorded yet
-	 */
-	public record Advance(UUID projectId, String kind, long epoch, long revision, long previousPublishedRevision,
-		Instant previousReceiptUntil, long publishedRevision, Instant receiptUntil, Instant builtAt,
-		Instant historyFrom) {
+		/**
+		 * @return whether the first build has finished, so there is data to read
+		 */
+		public boolean isBuilt() {
+			return this.builtAt != null && this.receiptUntil != null && this.historyFrom != null;
+		}
 	}
 }

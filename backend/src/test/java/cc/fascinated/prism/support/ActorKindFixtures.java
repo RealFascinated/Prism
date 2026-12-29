@@ -1,68 +1,69 @@
 package cc.fascinated.prism.support;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
-import cc.fascinated.prism.analytics.actor.service.ActorActivityNames;
-import cc.fascinated.prism.analytics.actor.service.maintenance.ActorDayBackfillService;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.YearMonth;
-import java.time.ZoneOffset;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Seeds a Minecraft project with one actor kind enabled and its rules published and built, so the actor answers can read
- * its snapshot. The answer tests share it instead of each carrying their own copy.
+ * Seeds a project with one actor kind enabled. The kind answers nothing until {@link TestActorEngine#publish}
+ * has built it from the events the test stored.
  */
 public final class ActorKindFixtures {
 
 	/**
-	 * Creates a Minecraft project with the kind's rules published at revision 1, and its history and build marked complete
-	 * up to the watermark.
+	 * Creates a Minecraft project with the {@code player} kind of the Minecraft preset enabled.
 	 *
-	 * @param jdbcTemplate    writes the project and the kind row
-	 * @param mapper          writes the rules as JSON
-	 * @param packs           supplies the Minecraft preset the kind is copied from
-	 * @param activityNames   publishes the kind's activity names
-	 * @param kind            the actor kind to enable, which the preset must declare
-	 * @param retentionDays   the project's retention
-	 * @param history         the earliest day the kind's history is complete from
-	 * @param watermark       the time the kind's receipt and build are complete up to
+	 * @param jdbcTemplate  writes the project and the kind row
+	 * @param mapper        writes the rules as JSON
+	 * @param packs         supplies the preset the kind is copied from
+	 * @param retentionDays the project's retention
+	 * @param history       the earliest instant the kind's history is complete from
 	 * @return the new project's id
 	 */
 	public static UUID seedKindProject(JdbcTemplate jdbcTemplate, ObjectMapper mapper, PackRegistry packs,
-		ActorActivityNames activityNames, String kind, int retentionDays, Instant history, Instant watermark) {
-		UUID project = ProjectFixtures.seedProject(jdbcTemplate, retentionDays, false);
-		jdbcTemplate.update("UPDATE projects SET type = 'minecraft' WHERE id = ?", project);
-		ActorRules rules = packs.require("minecraft").presets().get("minecraft");
-		jdbcTemplate.update("""
-			INSERT INTO actor_kinds (project_id, kind, rules, published_revision, history_from, receipt_until, built_at)
-			VALUES (?, ?, CAST(? AS jsonb), 1, ?, ?, ?)
-			""", project, kind, mapper.writeValueAsString(rules), Timestamp.from(history), Timestamp.from(watermark),
-			Timestamp.from(watermark));
-		activityNames.publish(project, kind, 1, rules);
-		return project;
+		int retentionDays, Instant history) {
+		return seedPresetProject(jdbcTemplate, mapper, packs, "minecraft", "minecraft", retentionDays, history);
 	}
 
 	/**
-	 * Backfills every activity month the retention covers, up to the watermark's day, so the answers see complete history.
+	 * Creates a project of any type with one kind enabled under the rules of one of the type's presets.
 	 *
-	 * @param backfill      runs the backfill of one kind's month
-	 * @param project       the project to backfill
-	 * @param kind          the actor kind to backfill
-	 * @param retentionDays the project's retention, which sets the first month
-	 * @param watermark     the time the backfill is complete up to
+	 * @param jdbcTemplate  writes the project and the kind row
+	 * @param mapper        writes the rules as JSON
+	 * @param packs         supplies the preset the kind is copied from
+	 * @param type          the project type
+	 * @param preset        the preset of that type
+	 * @param retentionDays the project's retention
+	 * @param history       the earliest instant the kind's history is complete from
+	 * @return the new project's id
 	 */
-	public static void backfillActivityMonths(ActorDayBackfillService backfill, UUID project, String kind,
-		int retentionDays, Instant watermark) {
-		LocalDate today = LocalDate.ofInstant(watermark, ZoneOffset.UTC);
-		YearMonth lastMonth = YearMonth.from(today);
-		for (YearMonth month = YearMonth.from(today.minusDays(retentionDays)); !month.isAfter(lastMonth);
-			month = month.plusMonths(1)) {
-			backfill.backfillUnit(project, kind, month, today);
-		}
+	public static UUID seedPresetProject(JdbcTemplate jdbcTemplate, ObjectMapper mapper, PackRegistry packs, String type,
+		String preset, int retentionDays, Instant history) {
+		return seedRulesProject(jdbcTemplate, mapper, type, packs.require(type).presets().get(preset), retentionDays, history);
+	}
+
+	/**
+	 * Creates a project of any type with one kind enabled under the given rules.
+	 *
+	 * @param jdbcTemplate  writes the project and the kind row
+	 * @param mapper        writes the rules as JSON
+	 * @param type          the project type
+	 * @param rules         the rules, which also name the kind
+	 * @param retentionDays the project's retention
+	 * @param history       the earliest instant the kind's history is complete from, or {@code null} to let the first build
+	 *                      decide
+	 * @return the new project's id
+	 */
+	public static UUID seedRulesProject(JdbcTemplate jdbcTemplate, ObjectMapper mapper, String type, ActorRules rules,
+		int retentionDays, Instant history) {
+		UUID project = ProjectFixtures.seedProject(jdbcTemplate, retentionDays, false);
+		jdbcTemplate.update("UPDATE projects SET type = ? WHERE id = ?", type, project);
+		jdbcTemplate.update("INSERT INTO actor_kinds (project_id, kind, rules, history_from) VALUES (?, ?, CAST(? AS jsonb), ?)",
+			project, rules.kind(), mapper.writeValueAsString(rules), history == null ? null : Timestamp.from(history));
+		return project;
 	}
 }

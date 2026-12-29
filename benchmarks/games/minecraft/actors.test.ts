@@ -314,7 +314,7 @@ describe("sessions", () => {
 					const closedByGap = gapToNext !== undefined && gapToNext >= vectors.rules.webGapMs;
 					const closedByWatermark = caseEntry.watermark >= session.endAt + vectors.rules.webGapMs;
 					expect(session.closed).toBe(closedByGap || closedByWatermark);
-					expect(session.reason).toBe(closedByGap ? "gap" : session.closed ? "idle" : null);
+					expect(session.reason).toBe(session.closed ? "gap" : null);
 				}
 			}
 			const actors = [...new Set(sessions.map((session) => session.actor))];

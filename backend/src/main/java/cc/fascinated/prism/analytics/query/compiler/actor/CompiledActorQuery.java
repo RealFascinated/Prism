@@ -5,8 +5,8 @@ import java.util.List;
 /**
  * A plan bound to one snapshot.
  *
- * @param statements the statements to run, empty when {@code building} or when every day lies after the watermark
- * @param building   whether the kind's history is still backfilling, so no result may be read yet
+ * @param statements the statements to run, empty when {@code building} or when {@link ActorPlan#isCounted} holds
+ * @param building   whether the kind's history is still being built, so no result may be read yet
  * @param scan       the day bounds the statements read, which the result mapping needs to tell unavailable days apart
  * @param coverage   the snapshot's settlement and history start the results are mapped against
  */

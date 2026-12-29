@@ -1,51 +1,48 @@
 package cc.fascinated.prism.analytics.ingest.commit;
 
-import cc.fascinated.prism.analytics.clickhouse.write.EncodedRows;
-import java.util.EnumMap;
-import java.util.Map;
+import cc.fascinated.prism.analytics.ingest.clickhouse.EncodedEvents;
+import cc.fascinated.prism.analytics.ingest.clickhouse.EventWriter;
+import cc.fascinated.prism.analytics.ingest.validation.ValidatedEvent;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
 
 /**
- * The rows one ingest request wants stored, already encoded, and the key that makes a retry of the request a replay.
+ * The events one ingest request wants stored, and the key that makes a retry of the request a replay.
  *
- * @param key  the batch the rows belong to
- * @param rows the encoded rows of each table the request writes; a table without rows is absent
+ * @param key the batch the events belong to
+ * @param digest what the client sent under the key, equal for every retry; never 0
+ * @param projectId the project
+ * @param receivedAt when the server received the request
+ * @param events the validated events, which the actor engine reads once they are stored
+ * @param encoded the same events as rows
  */
-public record IngestBatch(BatchKey key, Map<CommitTable, EncodedRows> rows) {
+public record IngestBatch(BatchKey key, long digest, UUID projectId, Instant receivedAt, List<ValidatedEvent> events,
+	EncodedEvents encoded) {
 
 	/**
-	 * Creates a batch with no rows yet.
+	 * Encodes the events of a request.
 	 *
 	 * @param key the batch key
-	 * @return the empty batch, filled with {@link #rows()}
+	 * @param digest what the client sent under the key
+	 * @param projectId the project
+	 * @param retentionDays the project's retention
+	 * @param receivedAt when the server received the request
+	 * @param events the validated events, never empty
+	 * @return the batch
 	 */
-	public static IngestBatch of(BatchKey key) {
-		return new IngestBatch(key, new EnumMap<>(CommitTable.class));
-	}
-
-	/**
-	 * Adds the rows of a table, ignoring an empty chunk.
-	 *
-	 * @param table the table the rows belong to
-	 * @param rows  the encoded rows
-	 * @return this batch
-	 */
-	public IngestBatch with(CommitTable table, EncodedRows rows) {
-		if (rows.rows() > 0) {
-			this.rows.put(table, rows);
-		}
-		return this;
+	public static IngestBatch of(BatchKey key, long digest, UUID projectId, int retentionDays, Instant receivedAt,
+		List<ValidatedEvent> events) {
+		return new IngestBatch(key, digest, projectId, receivedAt, List.copyOf(events),
+			EventWriter.encode(projectId, retentionDays, receivedAt, events));
 	}
 
 	/**
 	 * The bytes the batch holds in the queue.
 	 *
-	 * @return the encoded size of every table
+	 * @return the encoded size
 	 */
 	public int bytes() {
-		int total = 0;
-		for (EncodedRows chunk : rows.values()) {
-			total += chunk.length();
-		}
-		return total;
+		return encoded.rows().length();
 	}
 }

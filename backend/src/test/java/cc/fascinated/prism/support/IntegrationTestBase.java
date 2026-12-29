@@ -125,6 +125,8 @@ public abstract class IntegrationTestBase {
 		registry.add("prism.ingest.commit.linger", () -> "5ms");
 		registry.add("prism.clickhouse.buffered-insert-busy-timeout", () -> "10m");
 		registry.add("prism.actor-build.enabled", () -> "false");
+		registry.add("prism.actor-build.rebuild-memory", () -> "512KB");
+		registry.add("prism.actor-build.groups-per-read", () -> "2");
 		registry.add("prism.clickhouse.events-rebuild.enabled", () -> "false");
 		registry.add("prism.metrics.flush-interval", () -> "1h");
 		registry.add("springdoc.api-docs.enabled", () -> "true");

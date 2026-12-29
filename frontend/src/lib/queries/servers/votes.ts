@@ -4,7 +4,7 @@ import { z } from "zod"
 import type { components } from "@/api/schema"
 import type { TimeRange } from "@/lib/format/time-range"
 import {
-	fetchGameAnalytics,
+	loadGameAnalytics,
 	type GameAnalyticsRequest,
 	type GameAnalyticsResponse,
 } from "@/lib/queries/games/game-analytics"
@@ -199,12 +199,12 @@ function voteQuery(
 			server: serverId ?? null,
 			site: site ?? null,
 		}),
-		queryFn: ({ signal }) => {
+		queryFn: (context) => {
 			const instants = resolveAt(range, new Date())
-			return fetchGameAnalytics(
+			return loadGameAnalytics(
 				projectId,
 				build({ instants, serverId, site }),
-				signal
+				context
 			)
 		},
 	})

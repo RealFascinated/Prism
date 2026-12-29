@@ -6,10 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import cc.fascinated.prism.analytics.query.dto.segment.SegmentComparison;
 import cc.fascinated.prism.support.ActorFixtures;
-import cc.fascinated.prism.support.ActorKindFixtures;
-import cc.fascinated.prism.support.SessionFixtures;
 import java.time.Instant;
-import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,7 +17,6 @@ import org.junit.jupiter.api.Test;
  */
 class SegmentComparisonTests extends ActorAnswerTestBase {
 
-	private static final String KIND = "player";
 	private static final int RETENTION_DAYS = 90;
 	private static final Instant HISTORY = Instant.parse("2026-10-01T00:00:00Z");
 	private static final String BASELINE_DAY = "2026-10-05";
@@ -33,10 +29,8 @@ class SegmentComparisonTests extends ActorAnswerTestBase {
 
 	@BeforeEach
 	void createComparisonService() {
-		comparisons = new SegmentComparisonService(actorKinds, packs, runner, queryProperties, coverage(),
-			(resolvedProject, resolvedServer) -> Optional.empty());
-		projectId = ActorKindFixtures.seedKindProject(jdbcTemplate, mapper, packs, activityNames, KIND, RETENTION_DAYS,
-			HISTORY, WATERMARK);
+		comparisons = new SegmentComparisonService(actorKinds, runner, queryProperties, coverage());
+		projectId = seedKind(RETENTION_DAYS, HISTORY);
 	}
 
 	@Test
@@ -48,7 +42,8 @@ class SegmentComparisonTests extends ActorAnswerTestBase {
 			if (index < 10) {
 				join(projectId, actorId, "2026-10-12T09:00:00Z");
 			}
-			publishSession(projectId, actorId, "2026-10-07T10:00:00Z");
+			ActorFixtures.insertVisit(client, projectId, KIND, actorId, Instant.parse("2026-10-07T10:00:00Z").toEpochMilli(),
+				HOUR_MILLIS);
 		}
 		for (int index = 0; index < 22; index++) {
 			String actorId = "unmatched-" + index;
@@ -60,11 +55,10 @@ class SegmentComparisonTests extends ActorAnswerTestBase {
 		// A vote after the baseline day never moves an actor into the matched group.
 		vote(projectId, "unmatched-0", "2026-10-08T09:00:00Z", "main");
 		// Another project's events with the same actor IDs change neither group.
-		UUID otherProject = ActorKindFixtures.seedKindProject(jdbcTemplate, mapper, packs, activityNames, KIND,
-			RETENTION_DAYS, HISTORY, WATERMARK);
+		UUID otherProject = seedKind(RETENTION_DAYS, HISTORY);
 		join(otherProject, "matched-0", "2026-10-05T09:00:00Z");
 		vote(otherProject, "unmatched-1", "2026-10-05T12:00:00Z", "main");
-		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, RETENTION_DAYS, WATERMARK);
+		publish(projectId);
 
 		SegmentComparison answer = compare(projectId, BASELINE_DAY, "main");
 
@@ -89,7 +83,7 @@ class SegmentComparisonTests extends ActorAnswerTestBase {
 		}
 		join(projectId, "other-site", "2026-10-05T09:00:00Z");
 		vote(projectId, "other-site", "2026-10-05T12:00:00Z", "other");
-		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, RETENTION_DAYS, WATERMARK);
+		publish(projectId);
 
 		SegmentComparison answer = compare(projectId, BASELINE_DAY, "main");
 
@@ -105,7 +99,7 @@ class SegmentComparisonTests extends ActorAnswerTestBase {
 	@Test
 	void outcomeDayStillInProgressReportsNoGroups() {
 		join(projectId, "early-actor", "2026-12-05T09:00:00Z");
-		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, RETENTION_DAYS, WATERMARK);
+		publish(projectId);
 
 		SegmentComparison answer = compare(projectId, "2026-12-05", null);
 
@@ -148,13 +142,5 @@ class SegmentComparisonTests extends ActorAnswerTestBase {
 	private void insertEvent(UUID project, String eventName, String actorId, String at, String properties) {
 		long timestamp = Instant.parse(at).toEpochMilli();
 		ActorFixtures.insertEvent(client, project, KIND, eventName, actorId, timestamp, timestamp + 1_000L, properties);
-	}
-
-	/**
-	 * Publishes one session of an hour that starts on the given instant, as revision 1.
-	 */
-	private void publishSession(UUID project, String actorId, String start) {
-		SessionFixtures.publishQuitSession(client, project, KIND, actorId, Instant.parse(start).toEpochMilli(),
-			HOUR_MILLIS, WATERMARK.toEpochMilli());
 	}
 }

@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -184,7 +185,7 @@ class MinecraftSessionTopologyTests extends IntegrationTestBase {
 				String source = session.streamId().equals(proxyStream.id()) ? PROXY : BACKEND;
 				if (session.scope() == Scope.ACTOR) {
 					networkRows.add(new Row(actor, "", source, session.startAt(), session.endAt(), TimeRanges.totalLength(session.connectedRanges()),
-						session.closeReason().wireValue()));
+						session.closeReason().name().toLowerCase(Locale.ROOT)));
 				} else {
 					String server = serverNames.getOrDefault(session.partitionKey(), session.partitionKey());
 					visitRows.add(new Row(actor, server, source, session.startAt(), session.endAt(),
@@ -207,8 +208,9 @@ class MinecraftSessionTopologyTests extends IntegrationTestBase {
 			boolean onStream = stream.movesPartition() ? PROXY.equals(event.stream()) : BACKEND.equals(event.stream());
 			if (onStream) {
 				String partitionKey = stream.movesPartition() ? "" : serverKey(projectId, event.partition());
-				replayEvents.add(new ReplayEvent(event.at(), event.received(), roleOf(stream, event.name()), partitionKey,
-					event.properties()));
+				replayEvents.add(new ReplayEvent(event.at(), event.received(), 0, roleOf(stream, event.name()), partitionKey,
+					text(event, "to_server"), number(event, "rejoin_grace_ms"), number(event, "active_ms"),
+					number(event, "window_ms")));
 			}
 		}
 		replayEvents.sort(ReplayEvent.ORDER);
@@ -217,8 +219,18 @@ class MinecraftSessionTopologyTests extends IntegrationTestBase {
 		return replay.finish(watermark);
 	}
 
+	private static String text(Event event, String key) {
+		return (String) event.properties().get(key);
+	}
+
+	private static Long number(Event event, String key) {
+		String value = text(event, key);
+		return value == null ? null : Long.valueOf(value);
+	}
+
 	private String serverKey(UUID projectId, String partitionName) {
-		return serverService.resolveProxyBackend(projectId, partitionName).map(UUID::toString).orElse(partitionName);
+		UUID serverId = serverService.routedNames(projectId).get(partitionName);
+		return serverId == null ? partitionName : serverId.toString();
 	}
 
 	private static ActorRules.Stream streamFor(ActorRules rules, boolean movesPartition) {

@@ -5,7 +5,7 @@ import type { components } from "@/api/schema"
 import { ApiError } from "@/lib/http/api-error"
 import { type TimeRange, unitMs } from "@/lib/format/time-range"
 import {
-	fetchGameAnalytics,
+	loadGameAnalytics,
 	type GameAnalyticsRequest,
 	type GameAnalyticsResponse,
 } from "@/lib/queries/games/game-analytics"
@@ -169,11 +169,11 @@ export function presenceQuery(
 			acquisitionDimension
 		),
 		queryKey: presenceQueryKey(projectId, options),
-		queryFn: ({ signal }) =>
-			fetchGameAnalytics(
+		queryFn: (context) =>
+			loadGameAnalytics(
 				projectId,
 				presenceRequest(options, new Date()),
-				signal
+				context
 			),
 		...(options.pin === undefined ? {} : { staleTime: "static" as const }),
 		refetchOnWindowFocus: options.pin === undefined,

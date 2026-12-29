@@ -1,21 +1,25 @@
 package cc.fascinated.prism.analytics.query.service.actor;
 
+import cc.fascinated.prism.analytics.query.compiler.actor.acquisition.ActorAcquisitionSql;
+import cc.fascinated.prism.analytics.query.compiler.actor.retention.RetentionCount;
 import cc.fascinated.prism.analytics.query.compiler.actor.retention.RetentionMatrixSpec;
+import cc.fascinated.prism.analytics.query.compiler.actor.retention.RetentionMatrixSql;
 import cc.fascinated.prism.analytics.query.compiler.actor.retention.RetentionPeriod;
+import cc.fascinated.prism.analytics.query.compiler.actor.retention.RetentionVariant;
 import cc.fascinated.prism.analytics.query.dto.retention.CohortMatrix;
 import cc.fascinated.prism.analytics.query.dto.retention.CohortMatrixCell;
 import cc.fascinated.prism.analytics.query.dto.retention.CohortMatrixRow;
-import cc.fascinated.prism.analytics.query.service.execution.ClickHouseRow;
-import cc.fascinated.prism.analytics.query.service.execution.QueryResult;
-import java.time.DayOfWeek;
+import cc.fascinated.prism.common.time.UtcDays;
 import java.time.LocalDate;
-import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 /**
  * Turns the matrix rows of ClickHouse into the response: one row per acquisition period and group, a suppression rule for
@@ -25,9 +29,6 @@ final class RetentionMatrixShaper {
 
 	/** The offsets the KPIs report: day one, day seven and day thirty, when the horizon covers them. */
 	private static final List<Integer> KPI_OFFSETS = List.of(1, 7, 30);
-
-	/** The group state of the value split's ranked values; the value itself names the group. */
-	private static final String VALUE_STATE = "value";
 
 	/**
 	 * Lists the acquisition periods that lie wholly inside the range. A week starts on Monday and a month on its first day;
@@ -41,30 +42,13 @@ final class RetentionMatrixShaper {
 	 */
 	static List<LocalDate> periodStarts(RetentionPeriod period, LocalDate firstDay, LocalDate lastDay) {
 		List<LocalDate> starts = new ArrayList<>();
-		switch (period) {
-			case DAY -> {
-				for (LocalDate day = firstDay; !day.isAfter(lastDay); day = day.plusDays(1)) {
-					starts.add(day);
-				}
-			}
-			case WEEK -> {
-				LocalDate start = firstDay.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-				if (start.isBefore(firstDay)) {
-					start = start.plusWeeks(1);
-				}
-				for (; !start.plusDays(6).isAfter(lastDay); start = start.plusWeeks(1)) {
-					starts.add(start);
-				}
-			}
-			case MONTH -> {
-				LocalDate start = firstDay.withDayOfMonth(1);
-				if (start.isBefore(firstDay)) {
-					start = start.plusMonths(1);
-				}
-				for (; !start.plusMonths(1).minusDays(1).isAfter(lastDay); start = start.plusMonths(1)) {
-					starts.add(start);
-				}
-			}
+		LocalDate start = period.startOf(firstDay);
+		if (start.isBefore(firstDay)) {
+			start = period.next(start);
+		}
+		for (LocalDate next = period.next(start); !next.minusDays(1).isAfter(lastDay); next = period.next(start)) {
+			starts.add(start);
+			start = next;
 		}
 		return starts;
 	}
@@ -76,22 +60,21 @@ final class RetentionMatrixShaper {
 	 *
 	 * @param spec         the validated request
 	 * @param periodStarts the complete periods to report, ascending
-	 * @param rows         the statement's rows, one per period, group and offset
+	 * @param rows         the statement's rows, one per split value and item
+	 * @param settledUntil the instant every event has arrived for, in epoch milliseconds
 	 * @param historyFrom  the first day with retained history, or null before the first build
 	 * @param status       {@code ok}, {@code partial} or {@code building}
 	 * @return the matrix
 	 */
-	static CohortMatrix shape(RetentionMatrixSpec spec, List<LocalDate> periodStarts, QueryResult<ClickHouseRow> rows,
-		LocalDate historyFrom, String status) {
+	static CohortMatrix shape(RetentionMatrixSpec spec, List<LocalDate> periodStarts, List<RetentionCount> stored,
+		long settledUntil, LocalDate historyFrom, String status) {
 		int horizon = spec.horizonDays();
 		Map<Slot, Tally> tallies = new HashMap<>();
 		TreeSet<Group> groups = new TreeSet<>(Comparator.comparing(Group::state).thenComparing(Group::value));
 		if (spec.split() == null) {
 			groups.add(new Group("all", ""));
 		}
-		if (!rows.isEmpty()) {
-			tally(rows, horizon, tallies, groups);
-		}
+		tally(spec, stored, settledUntil, tallies, groups);
 
 		List<CohortMatrixRow> matrixRows = new ArrayList<>();
 		List<Tally> reported = new ArrayList<>();
@@ -99,7 +82,7 @@ final class RetentionMatrixShaper {
 		for (LocalDate period : periodStarts) {
 			for (Group group : groups) {
 				Tally tally = tallies.getOrDefault(new Slot(period, group), new Tally(horizon + 1));
-				String label = VALUE_STATE.equals(group.state()) ? group.value() : group.state();
+				String label = RetentionMatrixSql.VALUE.equals(group.state()) ? group.value() : group.state();
 				if (tally.entrants < spec.minimumCohort()) {
 					suppressedRows++;
 					matrixRows.add(new CohortMatrixRow(period, label, null, true, List.of()));
@@ -108,7 +91,8 @@ final class RetentionMatrixShaper {
 				reported.add(tally);
 				List<CohortMatrixCell> cells = new ArrayList<>();
 				for (int offset = 0; offset <= horizon; offset++) {
-					cells.add(cell(offset, tally, spec.minimumCohort()));
+					cells.add(cell(offset, tally.returned[offset], tally.lost[offset], tally.pending[offset],
+						spec.minimumCohort()));
 				}
 				matrixRows.add(new CohortMatrixRow(period, label, tally.entrants, false, cells));
 			}
@@ -119,43 +103,64 @@ final class RetentionMatrixShaper {
 	}
 
 	/**
-	 * Adds each row's counts to the tally of its period and group, and collects the groups seen.
-	 *
-	 * @param rows    the statement's rows, one per period, group and offset
-	 * @param horizon the last day offset
-	 * @param tallies the tallies by period and group, filled in place
-	 * @param groups  the groups seen, filled in place
+	 * Adds the actors up per period and group, and collects the groups seen. An offset is settled once the day it falls on is,
+	 * and with the rolling variant once the horizon is, since a later return still counts for every offset before it.
 	 */
-	private static void tally(QueryResult<ClickHouseRow> rows, int horizon, Map<Slot, Tally> tallies,
-		TreeSet<Group> groups) {
-		int groupStateColumn = rows.column("group_state");
-		int groupValueColumn = rows.column("group_value");
-		int periodStartColumn = rows.column("period_start");
-		int dayOffsetColumn = rows.column("day_offset");
-		int entrantsColumn = rows.column("entrants");
-		int returnedColumn = rows.column("returned_actors");
-		int lostColumn = rows.column("lost_actors");
-		int pendingColumn = rows.column("pending_actors");
-		for (ClickHouseRow row : rows) {
-			Group group = new Group(row.getString(groupStateColumn), row.getString(groupValueColumn));
-			groups.add(group);
-			Tally tally = tallies.computeIfAbsent(new Slot(LocalDate.parse(row.getString(periodStartColumn)), group),
-				(key) -> new Tally(horizon + 1));
-			int offset = (int) row.getLong(dayOffsetColumn);
-			tally.entrants = row.getLong(entrantsColumn);
-			tally.returned[offset] = row.getLong(returnedColumn);
-			tally.lost[offset] = row.getLong(lostColumn);
-			tally.pending[offset] = row.getLong(pendingColumn);
+	private static void tally(RetentionMatrixSpec spec, List<RetentionCount> stored, long settledUntil,
+		Map<Slot, Tally> tallies, TreeSet<Group> groups) {
+		int horizon = spec.horizonDays();
+		Set<String> top = topValues(spec, stored);
+		Map<Group, Map<Long, long[]>> countsByGroup = new HashMap<>();
+		for (RetentionCount count : stored) {
+			Group group = new Group("all", "");
+			if (spec.split() != null) {
+				boolean folded = RetentionMatrixSql.VALUE.equals(count.state()) && !top.contains(count.value());
+				group = folded ? new Group("other", "") : new Group(count.state(), count.value());
+			}
+			long[] counts = countsByGroup.computeIfAbsent(group, (key) -> new HashMap<>())
+				.computeIfAbsent(count.item() / RetentionMatrixSql.DAY_STRIDE, (day) -> new long[horizon + 2]);
+			counts[(int) (count.item() % RetentionMatrixSql.DAY_STRIDE)] += count.actors();
 		}
+		countsByGroup.forEach((group, countsByDay) -> {
+			groups.add(group);
+			countsByDay.forEach((firstDay, counts) -> {
+				Tally tally = tallies.computeIfAbsent(new Slot(spec.period().startOf(LocalDate.ofEpochDay(firstDay)), group),
+					(slot) -> new Tally(horizon + 1));
+				long entrants = spec.variant() == RetentionVariant.EXACT ? counts[0] : Arrays.stream(counts).sum();
+				tally.entrants += entrants;
+				long left = spec.variant() == RetentionVariant.SURVIVAL ? entrants - counts[0] : entrants;
+				for (int offset = 0; offset <= horizon; offset++) {
+					long returned = spec.variant() == RetentionVariant.EXACT ? counts[offset] : left;
+					left -= counts[spec.variant() == RetentionVariant.SURVIVAL ? offset + 1 : offset];
+					int settlesOn = spec.variant() == RetentionVariant.ROLLING ? horizon : offset;
+					boolean settled = (firstDay + settlesOn + 1) * UtcDays.DAY_MILLIS <= settledUntil;
+					tally.returned[offset] += returned;
+					(settled ? tally.lost : tally.pending)[offset] += entrants - returned;
+				}
+			});
+		});
 	}
 
 	/**
-	 * @return one offset of one row: a fraction only when the offset has no pending actor and enough eligible actors
+	 * Ranks the split's values by their cohort members, ties by name, and keeps the largest that reach the minimum cohort.
 	 */
-	private static CohortMatrixCell cell(int offset, Tally tally, int minimumCohort) {
-		long returned = tally.returned[offset];
-		long lost = tally.lost[offset];
-		long pending = tally.pending[offset];
+	private static Set<String> topValues(RetentionMatrixSpec spec, List<RetentionCount> stored) {
+		Map<String, Long> members = new HashMap<>();
+		for (RetentionCount count : stored) {
+			boolean member = spec.variant() != RetentionVariant.EXACT || count.item() % RetentionMatrixSql.DAY_STRIDE == 0;
+			if (member && RetentionMatrixSql.VALUE.equals(count.state())) {
+				members.merge(count.value(), count.actors(), Long::sum);
+			}
+		}
+		return members.entrySet().stream().filter((entry) -> entry.getValue() >= spec.minimumCohort())
+			.sorted(Map.Entry.<String, Long>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
+			.limit(ActorAcquisitionSql.MAX_VALUE_GROUPS).map(Map.Entry::getKey).collect(Collectors.toSet());
+	}
+
+	/**
+	 * @return one offset: a fraction only when it has no pending actor and enough eligible actors
+	 */
+	private static CohortMatrixCell cell(int offset, long returned, long lost, long pending, int minimumCohort) {
 		long eligible = returned + lost;
 		Double fraction = null;
 		if (pending == 0 && eligible > 0 && eligible >= minimumCohort) {
@@ -178,9 +183,7 @@ final class RetentionMatrixShaper {
 					lost += tally.lost[offset];
 				}
 			}
-			long eligible = returned + lost;
-			Double fraction = eligible > 0 ? returned / (double) eligible : null;
-			curve.add(new CohortMatrixCell(offset, eligible, returned, lost, 0, fraction));
+			curve.add(cell(offset, returned, lost, 0, 1));
 		}
 		return curve;
 	}
@@ -202,12 +205,7 @@ final class RetentionMatrixShaper {
 				lost += tally.lost[offset];
 				pending += tally.pending[offset];
 			}
-			long eligible = returned + lost;
-			Double fraction = null;
-			if (pending == 0 && eligible > 0) {
-				fraction = returned / (double) eligible;
-			}
-			kpis.add(new CohortMatrixCell(offset, eligible, returned, lost, pending, fraction));
+			kpis.add(cell(offset, returned, lost, pending, 1));
 		}
 		return kpis;
 	}

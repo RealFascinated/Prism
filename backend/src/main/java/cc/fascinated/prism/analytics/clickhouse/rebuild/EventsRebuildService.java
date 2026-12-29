@@ -1,6 +1,8 @@
 package cc.fascinated.prism.analytics.clickhouse.rebuild;
 
 import cc.fascinated.prism.analytics.clickhouse.maintenance.ClickHouseMutations;
+import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseFailures;
+import cc.fascinated.prism.analytics.ingest.commit.IngestGroupWriter;
 import cc.fascinated.prism.common.persistence.AdvisoryLocks;
 import com.clickhouse.client.api.Client;
 import com.clickhouse.client.api.command.CommandSettings;
@@ -43,8 +45,8 @@ public final class EventsRebuildService {
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(EventsRebuildService.class);
 	private static final String COLUMNS = "project_id, event_name, timestamp, received_at, value, actor_id, actor_kind, "
-		+ "retention_days, properties";
-	private static final String ROW_HASH = "cityHash64(project_id, event_name, timestamp, received_at, value, actor_id, "
+		+ "retention_days, properties, ingest_group";
+	private static final String ROW_HASH = "cityHash64(ingest_group, project_id, event_name, timestamp, received_at, value, actor_id, "
 		+ "actor_kind, retention_days, toJSONString(properties))";
 	private static final String RECEIVED_FROM = "received_at >= fromUnixTimestamp64Milli({fromMillis:Int64})";
 	private static final String QUERY_ID_PREFIX = "prism-events-rebuild-";
@@ -59,6 +61,7 @@ public final class EventsRebuildService {
 	private final Client client;
 	private final ClickHouseMutations mutations;
 	private final EventsRebuildRepository repository;
+	private final IngestGroupWriter ingestGroupWriter;
 	private final AdvisoryLocks advisoryLocks;
 	private final Runnable fence;
 	private final TransactionTemplate transactionTemplate;
@@ -71,17 +74,19 @@ public final class EventsRebuildService {
 	 * @param client the ClickHouse client the copy runs on
 	 * @param mutations runs the deletion of a cut-short slice
 	 * @param repository the persisted rebuild state
+	 * @param ingestGroupWriter finishes ingest groups before the tables are swapped
 	 * @param advisoryLocks takes the rebuild lock and confirms it is still held
 	 * @param transactionManager runs each unit in one transaction, which holds the rebuild lock
 	 * @param properties the limits of the copy
 	 * @param clock the time the copy follows
 	 */
 	public EventsRebuildService(Client client, ClickHouseMutations mutations, EventsRebuildRepository repository,
-		AdvisoryLocks advisoryLocks, PlatformTransactionManager transactionManager, EventsRebuildProperties properties,
-		Clock clock) {
+		IngestGroupWriter ingestGroupWriter, AdvisoryLocks advisoryLocks, PlatformTransactionManager transactionManager,
+		EventsRebuildProperties properties, Clock clock) {
 		this.client = client;
 		this.mutations = mutations;
 		this.repository = repository;
+		this.ingestGroupWriter = ingestGroupWriter;
 		this.advisoryLocks = advisoryLocks;
 		this.fence = advisoryLocks::confirmHeld;
 		this.transactionTemplate = new TransactionTemplate(transactionManager);
@@ -202,6 +207,16 @@ public final class EventsRebuildService {
 			+ "AND table = {table:String} AND active", Map.of("table", table)).get(0).getLong("parts");
 	}
 
+	private void endQuery(String queryId) {
+		try {
+			client.execute("KILL QUERY WHERE query_id = {queryId:String} SYNC", Map.of("queryId", queryId)).join();
+		} catch (RuntimeException exception) {
+			if (!ClickHouseFailures.isNothingToKill(exception)) {
+				throw exception;
+			}
+		}
+	}
+
 	/**
 	 * Copies the rows received from an instant, up to another one or without an end, after discarding what an earlier,
 	 * cut-short attempt left in the new table. The slice is opened first, as a compare-and-set on the state the caller
@@ -219,10 +234,10 @@ public final class EventsRebuildService {
 		}
 		fence.run();
 		if (state.isSliceOpen()) {
-			client.execute("KILL QUERY WHERE query_id = {queryId:String} SYNC", Map.of("queryId", queryId)).join();
+			endQuery(queryId);
 			mutations.delete("DELETE FROM events_v2 WHERE " + RECEIVED_FROM, Map.of("fromMillis", start.toEpochMilli()));
 		}
-		fence.run();
+		EventsTableSwitch.addIngestGroup(client, fence);
 		Map<String, Object> parameters = new HashMap<>(Map.of("fromMillis", start.toEpochMilli()));
 		String upperBound = "";
 		if (to != null) {
@@ -245,7 +260,8 @@ public final class EventsRebuildService {
 
 	/**
 	 * Waits until the pause that ingest honours has been in place for the gate wait, so writes it already accepted reach the
-	 * old table, then moves on to the swap. The pause was committed by the unit before this one, so ingest sees it before
+	 * old table, finishes the ingest groups a crash left behind, because the new table does not know their deduplication
+	 * tokens, then moves on to the swap. The pause was committed by the unit before this one, so ingest sees it before
 	 * this unit waits.
 	 */
 	private boolean drainIngest(EventsRebuildRow state) {
@@ -260,6 +276,7 @@ public final class EventsRebuildService {
 		}
 		fence.run();
 		client.execute("SYSTEM FLUSH ASYNC INSERT QUEUE").join();
+		ingestGroupWriter.finishAll();
 		repository.move(EventsRebuildPhase.PAUSING, EventsRebuildPhase.SWITCHING);
 		return true;
 	}

@@ -21,7 +21,7 @@ COPY --from=build --chown=prism:prism /app/extracted/dependencies/ ./
 COPY --from=build --chown=prism:prism /app/extracted/spring-boot-loader/ ./
 COPY --from=build --chown=prism:prism /app/extracted/snapshot-dependencies/ ./
 COPY --from=build --chown=prism:prism /app/extracted/application/ ./
-ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -Djava.io.tmpdir=/tmp/prism"
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=60 -XX:+UseCompactObjectHeaders -XX:G1PeriodicGCInterval=60000 -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30 -Djava.io.tmpdir=/tmp/prism"
 USER prism
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \

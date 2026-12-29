@@ -60,6 +60,27 @@ The seeder is typed Bun/TypeScript in `seed/` (`bun install` once in `benchmarks
 
 The event and property registry is filled by the backend's scheduled refresh (every 5 minutes); `seed.sh` waits until both lists are non-empty for every project.
 
+## Sessions and presence (`actors/`)
+
+Measures the actor engine and the pages that read what it keeps, on its own compose project (`prism-actors`, ports 4xxxx, backend on 48080). The fixture is a Minecraft network: a proxy and three servers, about 18,000 players and 28 million events over 90 days, with about 50 players online.
+
+```sh
+benchmarks/actors/stack.sh up
+benchmarks/actors/stack.sh start backend/build/libs/prism-backend-0.0.1-SNAPSHOT.jar
+cd benchmarks
+bun actors/bench.ts setup
+bun actors/bench.ts history                         # about 28M events
+bun actors/bench.ts build --label before            # time to the first complete build
+bun actors/bench.ts live --seconds 600 &            # real-time traffic through the ingest API
+bun actors/bench.ts cpu --seconds 50 --label before
+bun actors/bench.ts queries --label before
+bun actors/bench.ts ingest --label before
+bun actors/bench.ts disk --label before
+actors/stack.sh stop
+```
+
+To compare two builds, `stack.sh save <name>` after `history` and `stack.sh restore <name>` before the second one, so both start from the same data. An older jar does not start on a database a newer one has migrated. Results and snapshots live in `$TMPDIR/actorbench/` (override with `ACTORS_WORK_DIR`); `state.json` there holds an API key, never print it.
+
 ## Load tests
 
 Tool: [k6](https://k6.io) for traffic generation, a Bun/TypeScript runner for orchestration, server-side sampling and reporting. Needs the bench stack up and seeded (`scripts/up.sh`, `scripts/seed.sh`).

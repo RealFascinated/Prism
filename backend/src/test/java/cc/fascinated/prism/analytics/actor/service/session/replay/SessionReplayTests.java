@@ -1,7 +1,6 @@
 package cc.fascinated.prism.analytics.actor.service.session.replay;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.ActivityWindow;
@@ -110,22 +109,22 @@ class SessionReplayTests {
 	}
 
 	@Test
-	void regressionCollidingMovePayloadsResolveTheSamePartitionInBothOrders() {
+	void movesAtTheSameTimeResolveTheSamePartitionInBothOrders() {
 		Stream stream = new Stream("proxy", true, List.of("proxy"), "join", null, "quit", "move", 0,
 			new StreamKeys("server", null, 64, null, 0L, null));
 		ActorRules rules = lifecycleRules(stream);
 		ReplayEvent joined = join(T0, Map.of("server", "initial"));
 		long movedAt = T0 + SECOND;
 		long watermark = movedAt + SECOND;
-		ReplayEvent firstMove = new ReplayEvent(movedAt, movedAt, Role.MOVE, "server-a", Map.of("server", "a, z=b"));
-		ReplayEvent secondMove = new ReplayEvent(movedAt, movedAt, Role.MOVE, "server-a", Map.of("server", "a", "z", "b"));
+		ReplayEvent firstMove = replayEvent(movedAt, movedAt, Role.MOVE, "server-a", Map.of("server", "b"));
+		ReplayEvent secondMove = replayEvent(movedAt, movedAt, Role.MOVE, "server-a", Map.of("server", "a"));
 		List<ReplayEvent> forward = List.of(joined, firstMove, firstMove, secondMove);
 		for (List<ReplayEvent> input : List.of(forward, forward.reversed())) {
 			SessionReplay replay = new SessionReplay(rules, stream);
 			replay.feed(sorted(input));
 			SessionReplay.Result result = replay.finish(watermark);
 			List<PartitionSegment> segments = result.sessions().getFirst().partitionSegments();
-			assertThat(segments.getLast()).isEqualTo(new PartitionSegment("a, z=b", movedAt, watermark));
+			assertThat(segments.getLast()).isEqualTo(new PartitionSegment("b", movedAt, watermark));
 			assertThat(result.counts().ambiguousTies()).isEqualTo(2);
 		}
 	}
@@ -241,11 +240,14 @@ class SessionReplayTests {
 	}
 
 	@Test
-	void switchWithoutADestinationFailsInsteadOfKeepingTheOldPartition() {
-		assertThatThrownBy(() -> replayStream(movingStream(), List.of(
+	void switchWithoutADestinationLeavesTheOldPartitionForAnUnknownOne() {
+		List<SessionInterval> sessions = replayStream(movingStream(), List.of(
 			join(T0, Map.of("destination", "lobby-a")),
-			switchEvent(T0 + MINUTE, Map.of()))))
-			.isInstanceOf(IllegalStateException.class);
+			switchEvent(T0 + MINUTE, Map.of()),
+			quit(T0 + 2 * MINUTE, Map.of())));
+		assertThat(sessions.getFirst().partitionSegments()).containsExactly(
+			new PartitionSegment("lobby-a", T0, T0 + MINUTE),
+			new PartitionSegment("", T0 + MINUTE, T0 + 2 * MINUTE));
 	}
 
 	@Test
@@ -328,7 +330,7 @@ class SessionReplayTests {
 			heartbeat(T0 + 30 * SECOND, Map.of("window_ms", 30 * SECOND, "active_ms", 30 * SECOND)),
 			quit(T0 + 50 * SECOND, Map.of("window_ms", 20 * SECOND, "active_ms", 15 * SECOND))));
 		assertThat(sessions).singleElement()
-			.satisfies((session) -> assertThat(session.activeMs()).isEqualTo(45 * SECOND));
+			.satisfies((session) -> assertThat(TimeRanges.totalLength(session.activeRanges())).isEqualTo(45 * SECOND));
 	}
 
 	private static List<SessionInterval> replayStream(Stream stream, List<ReplayEvent> events) {
@@ -359,16 +361,23 @@ class SessionReplayTests {
 			quit(secondQuitAt, Map.of()));
 	}
 
+	private static ReplayEvent replayEvent(long at, long receivedAt, Role role, String reporter, Map<String, Object> properties) {
+		return new ReplayEvent(at, receivedAt, 0, role, reporter,
+			(String) properties.getOrDefault("destination", properties.get("server")), (Long) properties.get("rejoin_grace_ms"),
+			(Long) properties.get("active_ms"), (Long) properties.get("window_ms"));
+	}
+
 	private static ReplayEvent join(long at, Map<String, Object> properties) {
-		return new ReplayEvent(at, at + SECOND, Role.JOIN, "server-a", properties);
+		return replayEvent(at, at + SECOND, Role.JOIN, "server-a", properties);
 	}
 
 	private static ReplayEvent quit(long at, Map<String, Object> properties) {
-		return new ReplayEvent(at, at + SECOND, Role.QUIT, "server-a", properties);
+		return replayEvent(at, at + SECOND, Role.QUIT, "server-a", properties);
 	}
 
 	private static ReplayEvent reportedBy(String reporter, ReplayEvent event) {
-		return new ReplayEvent(event.at(), event.receivedAt(), event.role(), reporter, event.properties());
+		return new ReplayEvent(event.at(), event.receivedAt(), 0, event.role(), reporter, event.partitionTo(), event.graceMillis(),
+			event.activeMillis(), event.windowMillis());
 	}
 
 	private static ReplayEvent heartbeat(long at) {
@@ -376,11 +385,11 @@ class SessionReplayTests {
 	}
 
 	private static ReplayEvent heartbeat(long at, Map<String, Object> properties) {
-		return new ReplayEvent(at, at + SECOND, Role.HEARTBEAT, "server-a", properties);
+		return replayEvent(at, at + SECOND, Role.HEARTBEAT, "server-a", properties);
 	}
 
 	private static ReplayEvent switchEvent(long at, Map<String, Object> properties) {
-		return new ReplayEvent(at, at + SECOND, Role.MOVE, "server-a", properties);
+		return replayEvent(at, at + SECOND, Role.MOVE, "server-a", properties);
 	}
 
 	private static ActorRules lifecycleRules(Stream stream) {
@@ -407,7 +416,7 @@ class SessionReplayTests {
 				properties.put(property.getKey(), property.getValue().longValue());
 			}
 		}
-		return new ReplayEvent(vectorEvent.get("at").longValue(), vectorEvent.get("received").longValue(), role,
+		return replayEvent(vectorEvent.get("at").longValue(), vectorEvent.get("received").longValue(), role,
 			partition, properties);
 	}
 
@@ -429,9 +438,9 @@ class SessionReplayTests {
 		}
 		if (expected.has("activeRanges")) {
 			assertThat(actual.activeRanges()).as(label).containsExactlyElementsOf(ranges(expected.get("activeRanges")));
-			assertThat(actual.activeMs()).as(label).isEqualTo(expected.get("activeMs").longValue());
+			assertThat(TimeRanges.totalLength(actual.activeRanges())).as(label).isEqualTo(expected.get("activeMs").longValue());
 		}
-		assertThat(actual.activeMs()).as(label).isLessThanOrEqualTo(TimeRanges.totalLength(actual.connectedRanges()));
+		assertThat(TimeRanges.totalLength(actual.activeRanges())).as(label).isLessThanOrEqualTo(TimeRanges.totalLength(actual.connectedRanges()));
 		assertThat(TimeRanges.totalLength(actual.connectedRanges())).as(label).isLessThanOrEqualTo(actual.endAt() - actual.startAt());
 		if (expected.has("connectedByDay")) {
 			Map<String, Long> byDay = new TreeMap<>();

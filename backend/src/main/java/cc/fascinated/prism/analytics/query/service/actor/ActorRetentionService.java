@@ -2,38 +2,36 @@ package cc.fascinated.prism.analytics.query.service.actor;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
-import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseQuerySettings;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
-import cc.fascinated.prism.analytics.query.service.actor.ActorRequestFields.Field;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorMetric;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorPlan;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorQueryCompiler;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorRequest;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorScan;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorSql;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorWindow;
+import cc.fascinated.prism.analytics.query.compiler.actor.retention.RetentionCount;
 import cc.fascinated.prism.analytics.query.compiler.actor.retention.RetentionFilter;
 import cc.fascinated.prism.analytics.query.compiler.actor.retention.RetentionMatrixSpec;
 import cc.fascinated.prism.analytics.query.compiler.actor.retention.RetentionMatrixSql;
 import cc.fascinated.prism.analytics.query.compiler.actor.retention.RetentionPeriod;
 import cc.fascinated.prism.analytics.query.compiler.actor.retention.RetentionVariant;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryErrors;
-import cc.fascinated.prism.analytics.query.compiler.shared.server.ServerScopeResolver;
 import cc.fascinated.prism.analytics.query.compiler.shared.model.WireNamed;
+import cc.fascinated.prism.analytics.query.compiler.shared.server.ServerScopeResolver;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
-import cc.fascinated.prism.analytics.query.dto.actor.ActorCoverageResponse;
-import cc.fascinated.prism.analytics.query.dto.retention.CohortMatrix;
-import cc.fascinated.prism.analytics.query.dto.retention.CohortMatrixFilter;
-import cc.fascinated.prism.analytics.query.dto.retention.CohortMatrixRequest;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import cc.fascinated.prism.analytics.query.dto.QueryResponse;
+import cc.fascinated.prism.analytics.query.dto.retention.CohortMatrixFilter;
+import cc.fascinated.prism.analytics.query.dto.retention.CohortMatrixRequest;
 import cc.fascinated.prism.analytics.query.dto.retention.ReturnInterval;
+import cc.fascinated.prism.analytics.query.service.actor.ActorAnswerCoverageResolver.ActorAnswerCoverage;
+import cc.fascinated.prism.analytics.query.service.actor.ActorRequestFields.Field;
 import cc.fascinated.prism.analytics.query.service.execution.ClickHouseRow;
-import cc.fascinated.prism.analytics.query.service.execution.QueryResult;
 import cc.fascinated.prism.analytics.query.service.execution.QueryRunner;
 import cc.fascinated.prism.common.time.UtcDays;
 import cc.fascinated.prism.tenancy.project.model.ProjectView;
-import com.clickhouse.client.api.query.QuerySettings;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -71,6 +69,7 @@ public class ActorRetentionService {
 	private final ActorAnswerCoverageResolver coverageResolver;
 	private final PackRegistry packRegistry;
 	private final QueryRunner queryRunner;
+	private final ActorCountReader countReader;
 	private final QueryProperties queryProperties;
 	private final IngestProperties ingestProperties;
 	private final ServerScopeResolver serverScopeResolver;
@@ -82,17 +81,19 @@ public class ActorRetentionService {
 	 * @param coverageResolver        pins the actor snapshot and reports the answer's coverage
 	 * @param packRegistry            supplies the project type's first-activity events
 	 * @param queryRunner             runs the compiled statements
+	 * @param countReader             answers what the stored counts hold
 	 * @param queryProperties         the query limits
 	 * @param ingestProperties        the lateness allowance of the ingest, which decides when an outcome is settled
 	 * @param serverScopeResolver     resolves a {@code server_scope} to its server and the names routed to it
 	 */
 	public ActorRetentionService(ActorKindService actorKindService, ActorAnswerCoverageResolver coverageResolver,
-		PackRegistry packRegistry, QueryRunner queryRunner, QueryProperties queryProperties,
+		PackRegistry packRegistry, QueryRunner queryRunner, ActorCountReader countReader, QueryProperties queryProperties,
 		IngestProperties ingestProperties, ServerScopeResolver serverScopeResolver) {
 		this.actorKindService = actorKindService;
 		this.coverageResolver = coverageResolver;
 		this.packRegistry = packRegistry;
 		this.queryRunner = queryRunner;
+		this.countReader = countReader;
 		this.queryProperties = queryProperties;
 		this.ingestProperties = ingestProperties;
 		this.serverScopeResolver = serverScopeResolver;
@@ -140,68 +141,46 @@ public class ActorRetentionService {
 		if (matrix) {
 			checkCellBudget(spec, window);
 		}
-		ActorAnswerCoverageResolver.ActorAnswerCoverage answer = this.coverageResolver.resolve(projectId, project, kindName,
+		ActorAnswerCoverage answer = this.coverageResolver.resolve(projectId, kindName,
 			window, (snapshotRules) -> ActorQueryCompiler.planActivity(projectId, this.packRegistry.require(project.getType()),
 				snapshotRules, new ActorRequest(List.of(ActorMetric.COHORT_SIZE), null,
 					ActorPartitions.select(this.serverScopeResolver, projectId, snapshotRules, request), window, List.of(1), null,
 					null),
 				project.getRetentionDays(), this.queryProperties));
-		if (answer.scan() == null) {
-			return emptyAnswer(matrix, spec, window, startedAt, answer.response(), answer.status(), answer.historyFrom());
+		if (!matrix) {
+			return answer.respond(startedAt)
+				.returnInterval(answer.ready() ? averageReturnInterval(answer) : new ReturnInterval(answer.status(), null, 0))
+				.build();
+		}
+		List<LocalDate> periodStarts = answer.ready() ? RetentionMatrixShaper.periodStarts(spec.period(),
+			UtcDays.max(window.firstDay(), answer.scan().scanFrom()), window.lastDay()) : List.of();
+		if (periodStarts.isEmpty()) {
+			return answer.respond(startedAt).cohortMatrix(RetentionMatrixShaper.shape(spec, List.of(), List.of(), 0,
+				answer.historyFrom(), answer.ready() ? "partial" : answer.status())).build();
 		}
 		ActorPlan plan = answer.plan();
 		ActorScan scan = answer.scan();
-		ActorCoverageResponse coverageResponse = answer.response();
-		LocalDate historyFrom = answer.historyFrom();
-		QuerySettings settings = ClickHouseQuerySettings.guardrails(this.queryProperties);
-		if (!matrix) {
-			return averageReturnInterval(plan, scan, settings, window, startedAt, coverageResponse);
-		}
-		List<LocalDate> periodStarts = RetentionMatrixShaper.periodStarts(spec.period(),
-			UtcDays.max(window.firstDay(), scan.scanFrom()), window.lastDay());
-		if (periodStarts.isEmpty()) {
-			return emptyAnswer(true, spec, window, startedAt, coverageResponse, "partial", historyFrom);
-		}
-		QueryResult<ClickHouseRow> rows = this.queryRunner.run(RetentionMatrixSql.matrix(plan, scan, spec, periodStarts,
-			this.ingestProperties.maxTimestampAge().toMillis(), settings));
-		CohortMatrix cohortMatrix = RetentionMatrixShaper.shape(spec, periodStarts, rows, historyFrom, "ok");
-		return response(window, startedAt, coverageResponse, cohortMatrix, null);
+		List<RetentionCount> counts = plan.isCounted(scan) && spec.isCounted()
+			? this.countReader.retention(plan, scan, spec, periodStarts)
+			: this.queryRunner.run(RetentionMatrixSql.matrix(plan, scan, spec, periodStarts,
+				ActorSql.settings(this.queryProperties))).stream()
+				.map((row) -> new RetentionCount(row.getString("state"), row.getString("value"), row.getLong("item"),
+					row.getLong("actors"))).toList();
+		return answer.respond(startedAt).cohortMatrix(RetentionMatrixShaper.shape(spec, periodStarts, counts,
+			scan.receiptUntil().minus(this.ingestProperties.maxTimestampAge()).toEpochMilli(), answer.historyFrom(), "ok"))
+			.build();
 	}
 
 	/**
 	 * Runs the average return interval: the mean of the gaps between an actor's active days, averaged equally across the
 	 * actors that returned.
 	 */
-	private QueryResponse averageReturnInterval(ActorPlan plan, ActorScan scan, QuerySettings settings, ActorWindow window,
-		long startedAt, ActorCoverageResponse coverageResponse) {
-		ClickHouseRow row = this.queryRunner.run(RetentionMatrixSql.returnInterval(plan, scan, settings)).getFirst();
+	private ReturnInterval averageReturnInterval(ActorAnswerCoverage answer) {
+		ClickHouseRow row = this.queryRunner.run(RetentionMatrixSql.returnInterval(answer.plan(), answer.scan(),
+			ActorSql.settings(this.queryProperties))).getFirst();
 		long returningActors = row.getLong("returning_actors");
 		Double averageMillis = returningActors == 0 ? null : row.getDouble("mean_gap_days") * TimeUnit.DAYS.toMillis(1);
-		return response(window, startedAt, coverageResponse, null,
-			new ReturnInterval("ok", averageMillis, returningActors));
-	}
-
-	/**
-	 * Answers with no values, because the kind is still backfilling or no day has settled yet.
-	 */
-	private QueryResponse emptyAnswer(boolean matrix, RetentionMatrixSpec spec, ActorWindow window, long startedAt,
-		ActorCoverageResponse coverage, String status, LocalDate historyFrom) {
-		if (!matrix) {
-			return response(window, startedAt, coverage, null, new ReturnInterval(status, null, 0));
-		}
-		return response(window, startedAt, coverage,
-			RetentionMatrixShaper.shape(spec, List.of(), QueryResult.empty(), historyFrom, status), null);
-	}
-
-	/**
-	 * Builds the response. The matrix and the interval travel in their own fields; the series and table fields stay empty.
-	 */
-	private static QueryResponse response(ActorWindow window, long startedAt, ActorCoverageResponse coverage,
-		CohortMatrix cohortMatrix, ReturnInterval returnInterval) {
-		long elapsedMs = (System.nanoTime() - startedAt) / 1_000_000;
-		return QueryResponse.forWindow(UtcDays.startOfDay(window.firstDay()), UtcDays.startOfDay(window.lastDay().plusDays(1)),
-			elapsedMs, coverage).cohortMatrix(cohortMatrix)
-			.returnInterval(returnInterval).build();
+		return new ReturnInterval("ok", averageMillis, returningActors);
 	}
 
 	/**

@@ -15,16 +15,14 @@ import cc.fascinated.prism.analytics.actor.model.ActorRules.StreamKeys;
 import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.actor.service.ActorRulesValidator;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
+import cc.fascinated.prism.analytics.ingest.validation.actor.IngestCatalogue.CataloguedEvent;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventDescriptor;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventField;
 import com.networknt.schema.Error;
 import com.networknt.schema.Schema;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -55,35 +53,36 @@ public class ActorContextValidator {
 	 * Checks one event's context and returns it with normalised values.
 	 *
 	 * @param eventName  the event name, already validated
+	 * @param event      the event as the project's pack describes it, or {@code null} for one it does not describe
 	 * @param context    the flat properties of the event, already validated; normalised in place, so the caller must own it
 	 * @param rules      the published rules of the event's actor kind, or {@code null} when the event carries no pair
 	 * @param actorId    the event's actor id, or {@code null} when the event carries no pair
-	 * @param batch      the batch the event belongs to
+	 * @param catalogue  the pack's catalogue
 	 * @return {@code context}, with normalised values, in the same order
 	 * @throws EventRejection 400-level rejection with {@code invalid_actor_context} or {@code invalid_activity_window}
 	 */
-	public Map<String, Object> validate(String eventName, Map<String, Object> context, ActorRules rules, String actorId,
-		ActorBatchContext batch) {
-		Map<String, Object> normalized = context;
-		EventDescriptor descriptor = batch.eventsByName().get(eventName);
-		if (descriptor != null) {
-			checkDeclaredFields(descriptor, normalized, rules, batch);
-			checkLayer(descriptor, normalized, rules, batch);
+	public Map<String, Object> validate(String eventName, CataloguedEvent event, Map<String, Object> context,
+		ActorRules rules, String actorId, IngestCatalogue catalogue) {
+		if (event != null) {
+			checkDeclaredFields(event, context, rules, catalogue);
+			checkLayer(event, context, rules);
 		}
 		if (rules == null) {
 			if (ActorRulesValidator.RESERVED_TRAITS_EVENT.equals(eventName)) {
 				throw invalidContext("prism.actor_traits must carry actor_kind and actor_id");
 			}
-			return normalized;
+			return context;
 		}
-		checkIdentity(rules, actorId, normalized);
-		checkRequired(rules, normalized);
-		checkStreams(eventName, rules, normalized);
-		checkPropertySchema(eventName, normalized, batch);
+		checkIdentity(rules, actorId, context);
+		checkRequired(rules, context);
+		checkStreams(eventName, rules, context);
+		if (event != null && event.schema() != null) {
+			checkPropertySchema(eventName, context, event.schema());
+		}
 		if (ActorRulesValidator.RESERVED_TRAITS_EVENT.equals(eventName)) {
-			checkTraitRevision(normalized);
+			checkTraitRevision(context);
 		}
-		return normalized;
+		return context;
 	}
 
 	/**
@@ -91,11 +90,11 @@ public class ActorContextValidator {
 	 * fields this event declares. A DNS field whose value is not a host name is removed rather than refused: a host is an
 	 * optional label, so a bad one must not lose the event it came with.
 	 */
-	private void checkDeclaredFields(EventDescriptor descriptor, Map<String, Object> context, ActorRules rules,
-		ActorBatchContext batch) {
-		PackFieldSets fieldSets = batch.fieldSets();
+	private void checkDeclaredFields(CataloguedEvent event, Map<String, Object> context, ActorRules rules,
+		IngestCatalogue catalogue) {
+		EventDescriptor descriptor = event.descriptor();
 		for (String key : context.keySet()) {
-			if (fieldSets.declaredAnywhere(key) && !fieldSets.declaredBy(descriptor.name(), key)) {
+			if (catalogue.isDeclared(key) && !event.fieldKeys().contains(key)) {
 				throw invalidContext("Property " + key + " is not accepted on " + descriptor.name());
 			}
 		}
@@ -123,19 +122,17 @@ public class ActorContextValidator {
 	/**
 	 * Requires a layer from the event's declared layers when the kind is lifecycle, and checks any layer sent.
 	 */
-	private static void checkLayer(EventDescriptor descriptor, Map<String, Object> context, ActorRules rules,
-		ActorBatchContext batch) {
+	private static void checkLayer(CataloguedEvent event, Map<String, Object> context, ActorRules rules) {
 		Object layer = context.get(LAYER_KEY);
 		if (layer == null) {
 			if (rules != null && rules.mode() == Mode.LIFECYCLE) {
-				throw invalidContext("layer is required on " + descriptor.name());
+				throw invalidContext("layer is required on " + event.descriptor().name());
 			}
 			return;
 		}
-		Set<String> allowed = batch.fieldSets().layersOf(descriptor.name());
-		if (!(layer instanceof String text) || !allowed.contains(text)) {
-			throw invalidContext("layer must be " + String.join(" or ", allowed.stream().sorted().toList())
-				+ " on " + descriptor.name());
+		if (!(layer instanceof String text) || !event.layers().contains(text)) {
+			throw invalidContext("layer must be " + String.join(" or ", event.layers().stream().sorted().toList())
+				+ " on " + event.descriptor().name());
 		}
 	}
 
@@ -184,14 +181,10 @@ public class ActorContextValidator {
 	}
 
 	/**
-	 * Checks the event against the property schema its pack declares, if any, so the pack's own rules decide which
-	 * properties are required and how long or typed they may be.
+	 * Checks the event against the property schema its pack declares, so the pack's own rules decide which properties
+	 * are required and how long or typed they may be.
 	 */
-	private static void checkPropertySchema(String eventName, Map<String, Object> context, ActorBatchContext batch) {
-		Schema schema = batch.propertySchemas().get(eventName);
-		if (schema == null) {
-			return;
-		}
+	private static void checkPropertySchema(String eventName, Map<String, Object> context, Schema schema) {
 		List<Error> errors = schema.validate(PROPERTY_MAPPER.valueToTree(context));
 		if (!errors.isEmpty()) {
 			Error first = errors.stream().min(SchemaErrors.BY_INSTANCE_LOCATION)
@@ -265,19 +258,24 @@ public class ActorContextValidator {
 	 */
 	private String normalizeString(ValueFormat format, String key, String value, List<String> values,
 		ActorRules rules) {
-		int maxLength = acquisitionLength(rules, key).orElse(properties.maxStringLength());
-		return ActorValueFormats.normalize(format, value, maxLength, values)
+		return ActorValueFormats.normalize(format, value, maxLength(rules, key), values)
 			.orElseThrow(() -> invalidContext(format == ValueFormat.ENUM
 				? key + " must be one of " + String.join(", ", values)
 				: key + " is not a valid " + format.name().toLowerCase(Locale.ROOT) + " value"));
 	}
 
-	private static Optional<Integer> acquisitionLength(ActorRules rules, String key) {
-		if (rules == null) {
-			return Optional.empty();
+	/**
+	 * The longest accepted value of a key. This runs for every normalised value of every event, so it is a plain loop.
+	 */
+	private int maxLength(ActorRules rules, String key) {
+		if (rules != null) {
+			for (Acquisition dimension : rules.acquisition()) {
+				if (dimension.key().equals(key)) {
+					return dimension.maxLength();
+				}
+			}
 		}
-		return rules.acquisition().stream().filter((dimension) -> dimension.key().equals(key))
-			.map(Acquisition::maxLength).findFirst();
+		return properties.maxStringLength();
 	}
 
 	private static boolean isBoundedName(Object name, int maxLength) {

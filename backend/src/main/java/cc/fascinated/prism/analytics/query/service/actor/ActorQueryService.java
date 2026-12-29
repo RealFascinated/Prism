@@ -2,16 +2,9 @@ package cc.fascinated.prism.analytics.query.service.actor;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
-import cc.fascinated.prism.analytics.actor.service.ActorSnapshotService;
 import cc.fascinated.prism.analytics.metadata.service.SegmentService;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
-import cc.fascinated.prism.analytics.query.service.actor.ActorRequestFields.Field;
-import cc.fascinated.prism.analytics.query.compiler.actor.acquisition.ActorAcquisitionValue;
-import cc.fascinated.prism.analytics.query.compiler.actor.retention.ActorCohortCount;
-import cc.fascinated.prism.analytics.query.compiler.actor.retention.ActorCohortResult;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorCoverage;
-import cc.fascinated.prism.analytics.query.compiler.actor.daily.ActorDailyCounts;
-import cc.fascinated.prism.analytics.query.compiler.actor.daily.ActorDayResult;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorFamily;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorMetric;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorPlan;
@@ -21,22 +14,31 @@ import cc.fascinated.prism.analytics.query.compiler.actor.ActorResults;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorScan;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorSql;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorStatement;
-import cc.fascinated.prism.analytics.query.compiler.actor.retention.ActorWholeRangeRetention;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorWindow;
-import cc.fascinated.prism.analytics.query.compiler.actor.CompiledActorQuery;
+import cc.fascinated.prism.analytics.query.compiler.actor.acquisition.ActorAcquisitionValue;
+import cc.fascinated.prism.analytics.query.compiler.actor.daily.ActorDailyCounts;
+import cc.fascinated.prism.analytics.query.compiler.actor.daily.ActorDailySql;
+import cc.fascinated.prism.analytics.query.compiler.actor.daily.ActorDayResult;
+import cc.fascinated.prism.analytics.query.compiler.actor.presence.PresenceWindow;
+import cc.fascinated.prism.analytics.query.compiler.actor.retention.ActorCohortCount;
+import cc.fascinated.prism.analytics.query.compiler.actor.retention.ActorCohortResult;
+import cc.fascinated.prism.analytics.query.compiler.actor.retention.ActorWholeRangeRetention;
 import cc.fascinated.prism.analytics.query.compiler.actor.segment.SegmentCompiler;
-import cc.fascinated.prism.analytics.query.compiler.shared.model.ColumnType;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryErrors;
-import cc.fascinated.prism.analytics.query.compiler.shared.window.QueryWindows;
+import cc.fascinated.prism.analytics.query.compiler.shared.model.ColumnType;
+import cc.fascinated.prism.analytics.query.compiler.shared.model.WireNamed;
 import cc.fascinated.prism.analytics.query.compiler.shared.server.ServerScopeResolver;
+import cc.fascinated.prism.analytics.query.compiler.shared.window.QueryWindows;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
-import cc.fascinated.prism.analytics.query.dto.actor.ActorCoverageResponse;
-import cc.fascinated.prism.analytics.query.dto.actor.QueryAcquisitionValue;
 import cc.fascinated.prism.analytics.query.dto.QueryColumn;
 import cc.fascinated.prism.analytics.query.dto.QueryMetric;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
+import cc.fascinated.prism.analytics.query.dto.QueryResponse.QueryResponseBuilder;
 import cc.fascinated.prism.analytics.query.dto.QueryResponse;
 import cc.fascinated.prism.analytics.query.dto.QuerySeries;
+import cc.fascinated.prism.analytics.query.dto.actor.QueryAcquisitionValue;
+import cc.fascinated.prism.analytics.query.service.actor.ActorAnswerCoverageResolver.ActorAnswerCoverage;
+import cc.fascinated.prism.analytics.query.service.actor.ActorRequestFields.Field;
 import cc.fascinated.prism.analytics.query.service.execution.ClickHouseRow;
 import cc.fascinated.prism.analytics.query.service.execution.QueryResult;
 import cc.fascinated.prism.analytics.query.service.execution.QueryRunner;
@@ -49,12 +51,14 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 import org.springframework.stereotype.Service;
 
 /**
@@ -78,6 +82,8 @@ public class ActorQueryService {
 	private final ActorAnswerCoverageResolver coverageResolver;
 	private final PackRegistry packRegistry;
 	private final QueryRunner queryRunner;
+	private final PresenceReader presenceReader;
+	private final ActorCountReader countReader;
 	private final QueryProperties queryProperties;
 	private final ProjectRepository projectRepository;
 	private final ServerScopeResolver serverScopeResolver;
@@ -90,18 +96,22 @@ public class ActorQueryService {
 	 * @param coverageResolver        pins the actor snapshot and reports the answer's coverage
 	 * @param packRegistry            supplies the project type's first-activity events
 	 * @param queryRunner             runs the compiled statements
+	 * @param presenceReader          reads how many actors were connected when
 	 * @param queryProperties         the query limits
 	 * @param projectRepository       reads the project's type and retention when a dashboard is saved
 	 * @param serverScopeResolver     resolves a {@code server_scope} to its server and the names routed to it
 	 * @param segmentService         reads the predicate of a {@code segment} the query counts
 	 */
 	public ActorQueryService(ActorKindService actorKindService, ActorAnswerCoverageResolver coverageResolver,
-		PackRegistry packRegistry, QueryRunner queryRunner, QueryProperties queryProperties,
-		ProjectRepository projectRepository, ServerScopeResolver serverScopeResolver, SegmentService segmentService) {
+		PackRegistry packRegistry, QueryRunner queryRunner, PresenceReader presenceReader, ActorCountReader countReader,
+		QueryProperties queryProperties, ProjectRepository projectRepository, ServerScopeResolver serverScopeResolver,
+		SegmentService segmentService) {
 		this.actorKindService = actorKindService;
 		this.coverageResolver = coverageResolver;
 		this.packRegistry = packRegistry;
 		this.queryRunner = queryRunner;
+		this.presenceReader = presenceReader;
+		this.countReader = countReader;
 		this.queryProperties = queryProperties;
 		this.projectRepository = projectRepository;
 		this.serverScopeResolver = serverScopeResolver;
@@ -125,7 +135,7 @@ public class ActorQueryService {
 
 	/**
 	 * Runs an {@code actors} query and reports whether its answer is complete or still building. A kind whose history
-	 * backfills, or a window not yet covered, returns {@code building} or {@code partial} with no usable rows.
+	 * is still being built, or a window not yet covered, returns {@code building} or {@code partial} with no usable rows.
 	 *
 	 * @param projectId the authorised project, from the access check
 	 * @param project   the project row, which gives its type and retention
@@ -141,39 +151,38 @@ public class ActorQueryService {
 		actorKindService.require(projectId, kindName);
 		ActorWindow window = window(request);
 		List<RequestedMetric> requested = requestedMetrics(request);
-		ActorAnswerCoverageResolver.ActorAnswerCoverage answer = this.coverageResolver.resolve(projectId, project, kindName,
+		ActorAnswerCoverage answer = this.coverageResolver.resolve(projectId, kindName,
 			window, (rules) -> {
 				ActorPlan planned = planRequest(projectId, project, rules, request, window, requested);
 				return request.segment() == null ? planned
 					: ActorQueryCompiler.withSegment(planned, segmentCondition(projectId, request.segment()));
 			});
-		ActorPlan plan = answer.plan();
-		if (answer.scan() == null) {
-			return new ActorQueryAnswer(answer.status(), unavailable(window, request, plan, answer.response(), requested));
+		if (!answer.ready()) {
+			return new ActorQueryAnswer(answer.status(), unavailable(answer, request, requested));
 		}
-		CompiledActorQuery compiled = answer.compiled();
-		ActorSnapshotService.SessionCoverage raw = answer.raw();
 
 		long startedAt = System.nanoTime();
-		Map<String, QueryResult<ClickHouseRow>> rowsByStatement = HashMap.newHashMap(compiled.statements().size());
-		for (ActorStatement statement : compiled.statements()) {
-			rowsByStatement.put(statement.name(), queryRunner.run(statement));
+		List<ActorStatement> statements = answer.compiled().statements();
+		Map<String, QueryResult<ClickHouseRow>> rowsByStatement = HashMap.newHashMap(statements.size());
+		if (!statements.isEmpty()) {
+			List<QueryResult<ClickHouseRow>> results = queryRunner.runAll(statements);
+			for (int index = 0; index < results.size(); index++) {
+				rowsByStatement.put(statements.get(index).name(), results.get(index));
+			}
 		}
-		long elapsedMs = (System.nanoTime() - startedAt) / 1_000_000;
-		QueryResponse response = switch (plan.family()) {
-			case DAILY -> dailyResponse(compiled, rowsByStatement, requested, elapsedMs, window, raw);
-			case COHORT -> cohortResponse(request, plan, compiled, rowsByStatement, requested, elapsedMs, window, raw);
-			case SESSION -> sessionResponse(compiled, rowsByStatement, requested, elapsedMs, window, raw);
-			case LIFECYCLE -> lifecycleResponse(compiled, rowsByStatement, requested, elapsedMs, window, raw);
-			case OBSERVED -> observedResponse(compiled, rowsByStatement, requested, elapsedMs, window, raw);
-		};
-		return new ActorQueryAnswer("ok", response);
+		return new ActorQueryAnswer("ok", switch (answer.plan().family()) {
+			case DAILY -> dailyResponse(answer, rowsByStatement, requested, startedAt);
+			case COHORT -> cohortResponse(answer, request, rowsByStatement, requested, startedAt);
+			case SESSION -> sessionResponse(answer, requested, startedAt);
+			case LIFECYCLE -> lifecycleResponse(answer, requested, startedAt);
+			case OBSERVED -> observedResponse(answer, rowsByStatement, requested, startedAt);
+		});
 	}
 
 	/**
 	 * The status and shaped answer of one actor query.
 	 *
-	 * @param status   {@code ok}, {@code building} while the kind's history is backfilling, or {@code partial} when the
+	 * @param status   {@code ok}, {@code building} while the kind's history is being built, or {@code partial} when the
 	 *                 window is not covered yet
 	 * @param response the shaped query response
 	 */
@@ -304,10 +313,11 @@ public class ActorQueryService {
 				if (metric.property() != null || metric.per() != null) {
 					throw QueryErrors.invalid("actor metrics take no property or per");
 				}
-				requested.add(new RequestedMetric(metric.key(), actorMetric(metric.aggregation())));
+				requested.add(new RequestedMetric(metric.key(),
+					WireNamed.parse(ActorMetric.class, metric.aggregation(), "aggregation")));
 			}
 		} else if (request.aggregation() != null) {
-			ActorMetric metric = actorMetric(request.aggregation());
+			ActorMetric metric = WireNamed.parse(ActorMetric.class, request.aggregation(), "aggregation");
 			requested.add(new RequestedMetric(metric.wireName(), metric));
 		} else {
 			throw QueryErrors.invalid("name one actor metric in aggregation or metrics");
@@ -317,18 +327,6 @@ public class ActorQueryService {
 			throw QueryErrors.invalid("metric keys must be unique");
 		}
 		return List.copyOf(requested);
-	}
-
-	/**
-	 * @return the actor metric with the wire name, which is rejected when it is unknown
-	 */
-	private static ActorMetric actorMetric(String wireName) {
-		for (ActorMetric candidate : ActorMetric.values()) {
-			if (candidate.wireName().equals(wireName)) {
-				return candidate;
-			}
-		}
-		throw QueryErrors.invalid("unknown actor metric " + wireName);
 	}
 
 	/**
@@ -370,88 +368,77 @@ public class ActorQueryService {
 	/**
 	 * Keeps the planned shape when the kind or window has no data to read.
 	 *
-	 * @param window the requested days
+	 * @param answer the validated plan, and why its values are unavailable
 	 * @param request the query, which selects the table or time series shape
-	 * @param plan the validated actor query
-	 * @param coverage why the values are unavailable
 	 * @param requested the requested metric keys
 	 * @return the empty answer
 	 */
-	private static QueryResponse unavailable(ActorWindow window, QueryRequest request, ActorPlan plan,
-		ActorCoverageResponse coverage, List<RequestedMetric> requested) {
-		if (request.interval() != null) {
-			List<QuerySeries> series = new ArrayList<>();
-			if (plan.family() == ActorFamily.COHORT) {
-				for (int horizon : plan.horizonDays()) {
-					series.addAll(nullSeries(requested, window, cohortGroup(plan.acquisitionDimension(), horizon, ActorSql.ALL_GROUP, "")));
-				}
-			} else {
-				series.addAll(nullSeries(requested, window, Map.of()));
+	private static QueryResponse unavailable(ActorAnswerCoverage answer, QueryRequest request,
+		List<RequestedMetric> requested) {
+		ActorPlan plan = answer.plan();
+		long startedAt = System.nanoTime();
+		if (request.interval() == null) {
+			return plan.family() == ActorFamily.COHORT
+				? table(answer.respond(startedAt), cohortTableColumns(plan.acquisitionDimension(), requested, false), List.of())
+				: onlyRow(answer.respond(startedAt), requested, (metric) -> null);
+		}
+		List<Map<String, String>> groups = plan.family() == ActorFamily.COHORT
+			? plan.horizonDays().stream()
+				.map((horizon) -> cohortGroup(plan.acquisitionDimension(), horizon, ActorSql.ALL_GROUP, "")).toList()
+			: List.of(Map.of());
+		List<Double> values = Collections.nCopies(Math.toIntExact(plan.window().dayCount()), null);
+		List<QuerySeries> series = new ArrayList<>();
+		for (Map<String, String> group : groups) {
+			for (RequestedMetric metric : requested) {
+				series.add(new QuerySeries(metric.key(), group, values));
 			}
-			return seriesResponse(window, 0, series, coverage);
 		}
-		Instant from = UtcDays.startOfDay(window.firstDay());
-		Instant to = UtcDays.startOfDay(window.lastDay().plusDays(1));
-		if (plan.family() == ActorFamily.COHORT) {
-			return QueryResponse.forWindow(from, to, 0, coverage)
-				.columns(cohortTableColumns(plan.acquisitionDimension(), requested, false)).rows(List.of()).totalRows(0L).truncated(false).build();
-		}
-		List<QueryColumn> columns = new ArrayList<>();
-		List<Object> nulls = new ArrayList<>();
-		for (RequestedMetric metric : requested) {
-			columns.add(new QueryColumn(metric.key(), ColumnType.METRIC.wireName()));
-			nulls.add(null);
-		}
-		return QueryResponse.forWindow(from, to, 0, coverage).columns(columns).rows(List.of(nulls)).totalRows(1L)
-			.truncated(false).build();
+		return seriesResponse(answer, startedAt, series);
 	}
 
 	/**
 	 * Shapes a daily answer as one series per metric over the window's days. Days the counts cannot yet support are null.
 	 */
-	private QueryResponse dailyResponse(CompiledActorQuery compiled,
-		Map<String, QueryResult<ClickHouseRow>> rowsByStatement, List<RequestedMetric> requested, long elapsedMs,
-		ActorWindow window, ActorSnapshotService.SessionCoverage raw) {
-		ActorDailyCounts counts = new ActorDailyCounts(
-			dayCounts(rowsByStatement.get("actor_days"), "dau"),
-			dayCounts(rowsByStatement.get("actor_days"), "wau"),
-			dayCounts(rowsByStatement.get("actor_days"), "mau"),
-			dayCounts(rowsByStatement.get("actor_days"), "new_actors"),
-			dayCounts(rowsByStatement.get("actor_days"), "returning_actors"),
-			dayCounts(rowsByStatement.get("entries_total"), "entries"),
-			dayCounts(rowsByStatement.get("entry_first_days"), "new_entries"));
-		ActorCoverage coverage = compiled.coverage();
-		List<ActorDayResult> results = ActorResults.daily(compiled.scan(), coverage, counts);
+	private QueryResponse dailyResponse(ActorAnswerCoverage answer, Map<String, QueryResult<ClickHouseRow>> rowsByStatement,
+		List<RequestedMetric> requested, long startedAt) {
+		ActorPlan plan = answer.plan();
+		ActorScan scan = answer.scan();
+		ActorDailyCounts counts = plan.isCounted(scan) ? countReader.daily(plan, scan)
+			: ActorDailyShaper.counts(scan, ActorDailySql.longestWindow(plan), rowsByStatement.get("active_days"),
+				rowsByStatement.get("entries"));
+		List<ActorDayResult> results = ActorResults.daily(scan, answer.compiled().coverage(), counts);
 		Map<LocalDate, ActorDayResult> byDay = new HashMap<>();
 		results.forEach((result) -> byDay.put(result.day(), result));
 		List<QuerySeries> series = new ArrayList<>();
 		for (RequestedMetric metric : requested) {
 			List<Double> values = new ArrayList<>();
-			for (LocalDate day : days(window)) {
+			for (LocalDate day : days(plan.window())) {
 				ActorDayResult result = byDay.get(day);
 				values.add(result == null ? null : dailyValue(result, metric.metric()));
 			}
 			series.add(new QuerySeries(metric.key(), Map.of(), values));
 		}
-		return seriesResponse(window, elapsedMs, series, coverageResponse(raw, coverage, compiled.scan(), window, null, null, null));
+		return seriesResponse(answer, startedAt, series);
 	}
 
 	/**
 	 * Shapes a cohort answer. With an interval it is one series per metric, horizon and acquisition group over the cohort
 	 * days; without one it is a whole-range table with one row per horizon and group.
 	 */
-	private QueryResponse cohortResponse(QueryRequest request, ActorPlan plan, CompiledActorQuery compiled,
-		Map<String, QueryResult<ClickHouseRow>> rowsByStatement, List<RequestedMetric> requested, long elapsedMs,
-		ActorWindow window, ActorSnapshotService.SessionCoverage raw) {
-		List<ActorCohortCount> cells = cohortCells(rowsByStatement.get("cohorts"));
-		ActorCoverage coverage = compiled.coverage();
+	private QueryResponse cohortResponse(ActorAnswerCoverage answer, QueryRequest request,
+		Map<String, QueryResult<ClickHouseRow>> rowsByStatement, List<RequestedMetric> requested, long startedAt) {
+		ActorPlan plan = answer.plan();
+		ActorScan scan = answer.scan();
+		ActorCoverage coverage = answer.compiled().coverage();
+		List<ActorCohortCount> cells = plan.isCounted(scan) ? countReader.cohorts(plan, scan)
+			: ActorCohortShaper.cells(plan, scan, rowsByStatement.get("cohorts"));
 		Map<String, List<ActorCohortCount>> cellsByGroup = new LinkedHashMap<>();
 		for (ActorCohortCount cell : cells) {
 			cellsByGroup.computeIfAbsent(groupKey(cell.groupState(), cell.groupValue()), (key) -> new ArrayList<>()).add(cell);
 		}
 		String dimension = plan.acquisitionDimension();
 		if (request.interval() != null) {
-			List<ActorCohortResult> results = ActorResults.cohorts(compiled.scan(), coverage, cells);
+			List<ActorCohortResult> results = ActorResults.cohorts(scan, coverage, cells);
 			Map<String, List<ActorCohortResult>> resultsByKey = new LinkedHashMap<>();
 			for (ActorCohortResult result : results) {
 				resultsByKey.computeIfAbsent(seriesKey(result.horizon(), result.groupState(), result.groupValue()),
@@ -468,21 +455,21 @@ public class ActorQueryService {
 						continue;
 					}
 					List<Double> values = new ArrayList<>();
-					for (LocalDate day : days(window)) {
+					for (LocalDate day : days(plan.window())) {
 						ActorCohortResult result = byDay.get(day);
 						values.add(result == null ? null : cohortValue(result, metric.metric()));
 					}
 					series.add(new QuerySeries(metric.key(), group, values));
 				}
 			}
-			return seriesResponse(window, elapsedMs, series, coverageResponse(raw, coverage, compiled.scan(), window, null, null, null));
+			return seriesResponse(answer, startedAt, series);
 		}
 		List<QueryColumn> columns = cohortTableColumns(dimension, requested, true);
 		List<List<Object>> rows = new ArrayList<>();
 		for (Map.Entry<String, List<ActorCohortCount>> entry : cellsByGroup.entrySet()) {
 			ActorCohortCount sample = entry.getValue().getFirst();
 			for (int horizon : plan.horizonDays()) {
-				ActorWholeRangeRetention whole = ActorResults.wholeRange(compiled.scan(), coverage, entry.getValue(), horizon);
+				ActorWholeRangeRetention whole = ActorResults.wholeRange(scan, coverage, entry.getValue(), horizon);
 				List<Object> row = new ArrayList<>();
 				if (dimension != null) {
 					row.add(groupLabel(sample.groupState(), sample.groupValue()));
@@ -502,111 +489,80 @@ public class ActorQueryService {
 				rows.add(row);
 			}
 		}
-		return QueryResponse.forWindow(UtcDays.startOfDay(window.firstDay()), UtcDays.startOfDay(window.lastDay().plusDays(1)),
-			elapsedMs, coverageResponse(raw, coverage, compiled.scan(), window, null, null, null))
-			.columns(columns).rows(rows).totalRows((long) rows.size()).truncated(false).build();
+		return table(answer.respond(startedAt), columns, rows);
 	}
 
 	/**
 	 * Shapes the session totals as one row with the requested columns.
 	 */
-	private QueryResponse sessionResponse(CompiledActorQuery compiled,
-		Map<String, QueryResult<ClickHouseRow>> rowsByStatement, List<RequestedMetric> requested, long elapsedMs,
-		ActorWindow window, ActorSnapshotService.SessionCoverage raw) {
-		QueryResult<ClickHouseRow> rows = rowsByStatement.get("session_totals");
-		ClickHouseRow row = rows.isEmpty() ? null : rows.getFirst();
-		List<QueryColumn> columns = new ArrayList<>();
-		List<Object> cells = new ArrayList<>();
-		for (RequestedMetric metric : requested) {
-			columns.add(new QueryColumn(metric.key(), ColumnType.METRIC.wireName()));
-			cells.add(row == null || !row.hasValue(sessionColumn(metric.metric())) ? null
-				: row.getDouble(sessionColumn(metric.metric())));
-		}
-		ActorCoverage coverage = compiled.coverage();
-		Long estimated = row == null || !row.hasValue("estimated_closed_sessions") ? null
-			: row.getLong("estimated_closed_sessions");
-		Long incomplete = row == null || !row.hasValue("incomplete_sessions") ? null : row.getLong("incomplete_sessions");
-		Long censored = row == null || !row.hasValue("censored_sessions") ? null : row.getLong("censored_sessions");
-		return QueryResponse.forWindow(UtcDays.startOfDay(window.firstDay()), UtcDays.startOfDay(window.lastDay().plusDays(1)),
-			elapsedMs, coverageResponse(raw, coverage, compiled.scan(), window, estimated, incomplete, censored))
-			.columns(columns).rows(List.of(cells)).totalRows(1L).truncated(false).build();
+	private QueryResponse sessionResponse(ActorAnswerCoverage answer, List<RequestedMetric> requested, long startedAt) {
+		ActorCountReader.SessionTotals totals = countReader.sessions(answer.plan(), answer.scan());
+		return onlyRow(answer.respond(startedAt).coverage(answer.response().withSessions(totals.estimated(), totals.open(),
+			totals.censored())), requested, (metric) -> sessionValue(totals, metric));
 	}
 
 	/**
 	 * Shapes the observed row as one row with a column per requested metric. A window with no active actor gives null for
 	 * both timestamps.
 	 */
-	private QueryResponse observedResponse(CompiledActorQuery compiled,
-		Map<String, QueryResult<ClickHouseRow>> rowsByStatement, List<RequestedMetric> requested, long elapsedMs,
-		ActorWindow window, ActorSnapshotService.SessionCoverage raw) {
-		QueryResult<ClickHouseRow> rows = rowsByStatement.get("observed");
-		ClickHouseRow row = rows.isEmpty() ? null : rows.getFirst();
-		List<QueryColumn> columns = new ArrayList<>();
-		List<Object> cells = new ArrayList<>();
-		for (RequestedMetric metric : requested) {
-			columns.add(new QueryColumn(metric.key(), ColumnType.METRIC.wireName()));
-			String column = observedColumn(metric.metric());
-			cells.add(row == null || !row.hasValue(column) ? null : (double) row.getLong(column));
+	private QueryResponse observedResponse(ActorAnswerCoverage answer,
+		Map<String, QueryResult<ClickHouseRow>> rowsByStatement, List<RequestedMetric> requested, long startedAt) {
+		ActorPlan plan = answer.plan();
+		ClickHouseRow bounds = rowsByStatement.get("observed").getFirst();
+		if (bounds.getLong("actors") == 0) {
+			return onlyRow(answer.respond(startedAt), requested, (metric) -> null);
 		}
-		return QueryResponse.forWindow(UtcDays.startOfDay(window.firstDay()), UtcDays.startOfDay(window.lastDay().plusDays(1)),
-			elapsedMs, coverageResponse(raw, compiled.coverage(), compiled.scan(), window, null, null, null))
-			.columns(columns).rows(List.of(cells)).totalRows(1L).truncated(false).build();
+		long first = bounds.getLong("first");
+		ClickHouseRow instants = queryRunner.run(ActorDailySql.observedInstants(plan, answer.scan(), first,
+			bounds.getLong("last"), ActorSql.settings(queryProperties))).getFirst();
+		double firstSeen = plan.streamId() == null ? first : instants.getLong("first_seen_ms");
+		double lastSeen = instants.getLong("last_seen_ms");
+		return onlyRow(answer.respond(startedAt), requested,
+			(metric) -> metric == ActorMetric.FIRST_SEEN ? firstSeen : lastSeen);
 	}
 
 	/**
-	 * @return the column of the observed row the metric reads
+	 * Reads the lifecycle of the plan's place as one series per metric over the window's days. Days before the scanned range
+	 * and after the watermark stay null, and so does active time while nobody was on a stream that reports it.
 	 */
-	private static String observedColumn(ActorMetric metric) {
-		return switch (metric) {
-			case FIRST_SEEN -> "first_seen_ms";
-			case LAST_SEEN -> "last_seen_ms";
-			default -> throw QueryErrors.invalid(metric.wireName() + " is not an observed metric");
-		};
-	}
-
-	/**
-	 * Shapes the lifecycle rows as one series per metric over the window's days. Days after the watermark stay null, since
-	 * the statement reads them as empty.
-	 */
-	private QueryResponse lifecycleResponse(CompiledActorQuery compiled,
-		Map<String, QueryResult<ClickHouseRow>> rowsByStatement, List<RequestedMetric> requested, long elapsedMs,
-		ActorWindow window, ActorSnapshotService.SessionCoverage raw) {
-		QueryResult<ClickHouseRow> rows = rowsByStatement.get("lifecycle");
-		ActorCoverage coverage = compiled.coverage();
+	private QueryResponse lifecycleResponse(ActorAnswerCoverage answer, List<RequestedMetric> requested, long startedAt) {
+		ActorPlan plan = answer.plan();
+		ActorScan scan = answer.scan();
+		ActorWindow window = plan.window();
+		LocalDate firstDay = UtcDays.max(scan.firstDay(), scan.scanFrom());
+		int offset = (int) (firstDay.toEpochDay() - window.firstDay().toEpochDay());
+		int dayCount = (int) Math.max(0, scan.lastDay().toEpochDay() - firstDay.toEpochDay() + 1);
+		List<Double[]> values = requested.stream().map((metric) -> new Double[(int) window.dayCount()]).toList();
+		if (dayCount > 0) {
+			long from = UtcDays.startMillis(firstDay);
+			long horizon = scan.receiptUntil().toEpochMilli();
+			PresenceReader.Lifecycle lifecycle = presenceReader.lifecycle(scan, plan.partitionValue(), plan.sessionSelection(),
+				new PresenceWindow(from, Math.min(horizon, from + dayCount * UtcDays.DAY_MILLIS), horizon, from,
+					UtcDays.DAY_MILLIS, dayCount));
+			PresenceTimeline.Buckets days = lifecycle.timeline().buckets();
+			for (int day = 0; day < dayCount; day++) {
+				PresenceReader.TimeSpent spent = lifecycle.spent().get(firstDay.toEpochDay() + day);
+				for (int index = 0; index < requested.size(); index++) {
+					values.get(index)[offset + day] = lifecycleValue(requested.get(index).metric(), days, day, spent);
+				}
+			}
+		}
 		List<QuerySeries> series = new ArrayList<>(requested.size());
-		for (RequestedMetric metric : requested) {
-			Double[] values = new Double[(int) window.dayCount()];
-			if (!rows.isEmpty()) {
-				lifecycleValues(compiled, window, rows, rows.findColumn(lifecycleColumn(metric.metric())), values);
-			}
-			series.add(new QuerySeries(metric.key(), Map.of(), Arrays.asList(values)));
+		for (int index = 0; index < requested.size(); index++) {
+			series.add(new QuerySeries(requested.get(index).key(), Map.of(), Arrays.asList(values.get(index))));
 		}
-		return seriesResponse(window, elapsedMs, series, coverageResponse(raw, coverage, compiled.scan(), window, null, null, null));
+		return seriesResponse(answer, startedAt, series);
 	}
 
-	/**
-	 * Fills one lifecycle metric by day index, skipping days outside the window or the scanned range.
-	 *
-	 * @param compiled    the compiled query, whose scan bounds the days that hold values
-	 * @param window      the requested days
-	 * @param rows        the lifecycle rows, one per day index
-	 * @param valueColumn the position of the metric's column, or -1 when the result lacks it
-	 * @param values      the values by day index, filled in place
-	 */
-	private static void lifecycleValues(CompiledActorQuery compiled, ActorWindow window, QueryResult<ClickHouseRow> rows,
-		int valueColumn, Double[] values) {
-		int dayIndexColumn = rows.column("day_index");
-		for (ClickHouseRow row : rows) {
-			int index = (int) row.getLong(dayIndexColumn);
-			if (index < 0 || index >= values.length) {
-				continue;
-			}
-			LocalDate day = window.firstDay().plusDays(index);
-			if (day.isBefore(compiled.scan().scanFrom()) || day.isAfter(compiled.scan().lastDay())) {
-				continue;
-			}
-			values[index] = row.hasValue(valueColumn) ? row.getDouble(valueColumn) : null;
-		}
+	private static Double lifecycleValue(ActorMetric metric, PresenceTimeline.Buckets days, int day,
+		PresenceReader.TimeSpent spent) {
+		return switch (metric) {
+			case CONNECTED_MS -> spent == null ? 0 : (double) spent.connectedMs();
+			case ACTIVE_MS -> spent == null || !spent.measured() && spent.activeMs() == 0 ? null : (double) spent.activeMs();
+			case CCU -> (double) days.levels()[day];
+			case PCU -> (double) days.peaks()[day];
+			default -> throw QueryErrors.invalid(metric.wireName() + " is not a lifecycle metric");
+		};
 	}
 
 	/**
@@ -645,74 +601,15 @@ public class ActorQueryService {
 	/**
 	 * @return the column a session total reports the metric in
 	 */
-	private static String sessionColumn(ActorMetric metric) {
+	private static Double sessionValue(ActorCountReader.SessionTotals totals, ActorMetric metric) {
 		return switch (metric) {
-			case SESSIONS -> "sessions";
-			case SESSION_STARTERS -> "starters";
-			case SESSIONS_PER_ACTOR -> "sessions_per_actor";
-			case AVG_SESSION_MS -> "avg_session_ms";
-			case MEDIAN_SESSION_MS -> "median_session_ms";
+			case SESSIONS -> (double) totals.sessions();
+			case SESSION_STARTERS -> (double) totals.starters();
+			case SESSIONS_PER_ACTOR -> totals.starters() == 0 ? null : (double) totals.sessions() / totals.starters();
+			case AVG_SESSION_MS -> totals.averageMs();
+			case MEDIAN_SESSION_MS -> totals.medianMs();
 			default -> throw QueryErrors.invalid(metric.wireName() + " is not a session total");
 		};
-	}
-
-	/**
-	 * @return the column of the lifecycle row the metric reads
-	 */
-	private static String lifecycleColumn(ActorMetric metric) {
-		return switch (metric) {
-			case CONNECTED_MS -> "connected_ms";
-			case ACTIVE_MS -> "active_ms";
-			case CCU -> "ccu";
-			case PCU -> "pcu";
-			default -> throw QueryErrors.invalid(metric.wireName() + " is not a lifecycle metric");
-		};
-	}
-
-	/**
-	 * Reads one count column of a daily statement by day. A statement or column that was not requested gives null, not an empty map.
-	 */
-	private static Map<LocalDate, Long> dayCounts(QueryResult<ClickHouseRow> rows, String column) {
-		if (rows == null) {
-			return null;
-		}
-		Map<LocalDate, Long> counts = HashMap.newHashMap(rows.size());
-		if (rows.isEmpty()) {
-			return counts;
-		}
-		int countColumn = rows.findColumn(column);
-		if (countColumn < 0) {
-			return null;
-		}
-		int dayColumn = rows.column("day");
-		for (ClickHouseRow row : rows) {
-			counts.put(LocalDate.parse(row.getString(dayColumn)), row.getLong(countColumn));
-		}
-		return counts;
-	}
-
-	/**
-	 * Reads the cohort grid cells of the cohort statement.
-	 */
-	private static List<ActorCohortCount> cohortCells(QueryResult<ClickHouseRow> rows) {
-		if (rows.isEmpty()) {
-			return List.of();
-		}
-		int cohortDayColumn = rows.column("cohort_day");
-		int horizonColumn = rows.column("horizon");
-		int groupStateColumn = rows.column("group_state");
-		int groupValueColumn = rows.column("group_value");
-		int entrantsColumn = rows.column("entrants");
-		int returnedColumn = rows.column("returned_actors");
-		int baselineColumn = rows.column("baseline");
-		int churnedColumn = rows.column("churned");
-		List<ActorCohortCount> cells = new ArrayList<>(rows.size());
-		for (ClickHouseRow row : rows) {
-			cells.add(new ActorCohortCount(LocalDate.parse(row.getString(cohortDayColumn)), (int) row.getLong(horizonColumn),
-				row.getString(groupStateColumn), row.getString(groupValueColumn), row.getLong(entrantsColumn),
-				row.getLong(returnedColumn), row.getLong(baselineColumn), row.getLong(churnedColumn)));
-		}
-		return cells;
 	}
 
 	private static String groupKey(String groupState, String groupValue) {
@@ -777,31 +674,6 @@ public class ActorQueryService {
 		return columns;
 	}
 
-	static ActorCoverageResponse coverageResponse(ActorSnapshotService.SessionCoverage raw, ActorCoverage coverage,
-		long revision, String status, List<ActorCoverageResponse.ActorCoverageGap> gaps, Long estimated, Long incomplete,
-		Long censored) {
-		return new ActorCoverageResponse(raw.historyFrom(), raw.receiptUntil(), raw.builtAt(),
-			coverage == null ? null : coverage.settledThrough(), coverage == null ? null : coverage.provisionalFrom(),
-			revision, status, gaps, estimated, incomplete, censored);
-	}
-
-	/**
-	 * Builds coverage for a window with a scan. Unavailable days make the coverage partial and expired days are listed
-	 * as gaps.
-	 */
-	static ActorCoverageResponse coverageResponse(ActorSnapshotService.SessionCoverage raw, ActorCoverage coverage,
-		ActorScan scan, ActorWindow window, Long estimated, Long incomplete, Long censored) {
-		List<ActorCoverageResponse.ActorCoverageGap> gaps = new ArrayList<>();
-		if (window.firstDay().isBefore(scan.scanFrom())) {
-			LocalDate gapEnd = scan.scanFrom().isBefore(window.lastDay().plusDays(1))
-				? scan.scanFrom()
-				: window.lastDay().plusDays(1);
-			gaps.add(new ActorCoverageResponse.ActorCoverageGap(window.firstDay(), gapEnd));
-		}
-		String status = gaps.isEmpty() && !scan.lastDay().isBefore(window.lastDay()) ? "ready" : "partial";
-		return coverageResponse(raw, coverage, coverage.publishedRevision(), status, gaps, estimated, incomplete, censored);
-	}
-
 	/**
 	 * @return the days of the window, ascending
 	 */
@@ -810,29 +682,29 @@ public class ActorQueryService {
 	}
 
 	/**
-	 * @return the start of every window day, in epoch seconds
+	 * Wraps series in the time-series response shape.
 	 */
-	private static List<Long> dayTimestamps(ActorWindow window) {
-		return days(window).stream().map((day) -> UtcDays.startOfDay(day).getEpochSecond()).toList();
+	private static QueryResponse seriesResponse(ActorAnswerCoverage answer, long startedAt, List<QuerySeries> series) {
+		return answer.respond(startedAt).interval(DAY_INTERVAL).timestamps(days(answer.plan().window()).stream()
+			.map((day) -> UtcDays.startOfDay(day).getEpochSecond()).toList()).series(series).build();
 	}
 
-	private static List<QuerySeries> nullSeries(List<RequestedMetric> requested, ActorWindow window, Map<String, String> group) {
-		List<QuerySeries> series = new ArrayList<>();
-		List<Double> values = java.util.Collections.nCopies(Math.toIntExact(window.dayCount()), null);
-		for (RequestedMetric metric : requested) {
-			series.add(new QuerySeries(metric.key(), group, values));
-		}
-		return series;
+	private static QueryResponse table(QueryResponseBuilder response, List<QueryColumn> columns, List<List<Object>> rows) {
+		return response.columns(columns).rows(rows).totalRows((long) rows.size()).truncated(false).build();
 	}
 
 	/**
-	 * Wraps series in the time-series response shape.
+	 * Shapes the table of the metrics that are one row, with a column per requested metric.
 	 */
-	private static QueryResponse seriesResponse(ActorWindow window, long elapsedMs, List<QuerySeries> series,
-		ActorCoverageResponse coverage) {
-		return QueryResponse.forWindow(UtcDays.startOfDay(window.firstDay()), UtcDays.startOfDay(window.lastDay().plusDays(1)),
-			elapsedMs, coverage).interval(DAY_INTERVAL)
-			.timestamps(dayTimestamps(window)).series(series).build();
+	private static QueryResponse onlyRow(QueryResponseBuilder response, List<RequestedMetric> requested,
+		Function<ActorMetric, Double> value) {
+		List<QueryColumn> columns = new ArrayList<>();
+		List<Object> cells = new ArrayList<>();
+		for (RequestedMetric metric : requested) {
+			columns.add(new QueryColumn(metric.key(), ColumnType.METRIC.wireName()));
+			cells.add(value.apply(metric.metric()));
+		}
+		return table(response, columns, List.of(cells));
 	}
 
 	/**

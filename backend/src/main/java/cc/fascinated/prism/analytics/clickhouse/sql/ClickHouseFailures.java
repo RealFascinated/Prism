@@ -2,6 +2,7 @@ package cc.fascinated.prism.analytics.clickhouse.sql;
 
 import cc.fascinated.prism.common.exception.ApiException;
 import com.clickhouse.client.api.ServerException;
+import java.util.Optional;
 import java.util.Set;
 import org.apache.hc.core5.http.ConnectionRequestTimeoutException;
 import org.slf4j.Logger;
@@ -20,7 +21,9 @@ public final class ClickHouseFailures {
 	 */
 	private static final Set<Integer> SHARED_FAILURE_CODES = Set.of(159, 241, 242, 252, 202, 210, 209, 203, 394);
 
-	private static final String INGEST_UNAVAILABLE = "ingest_unavailable";
+	private static final int NOTHING_TO_KILL = 785;
+
+	public static final String INGEST_UNAVAILABLE = "ingest_unavailable";
 	private static final String INGEST_DETAIL = "The data could not be saved. Try again with the same batch_id.";
 
 	/**
@@ -31,12 +34,7 @@ public final class ClickHouseFailures {
 	 * @return {@code true} when the connection pool was exhausted
 	 */
 	public static boolean isPoolExhausted(Throwable failure) {
-		for (Throwable current = failure; current != null; current = current.getCause()) {
-			if (current instanceof ConnectionRequestTimeoutException) {
-				return true;
-			}
-		}
-		return false;
+		return findCause(failure, ConnectionRequestTimeoutException.class).isPresent();
 	}
 
 	/**
@@ -48,12 +46,27 @@ public final class ClickHouseFailures {
 	 * @return {@code true} when the server answered with an error that fewer rows could avoid
 	 */
 	public static boolean isRejectedData(Throwable failure) {
+		return findCause(failure, ServerException.class)
+			.filter((server) -> !SHARED_FAILURE_CODES.contains(server.getCode())).isPresent();
+	}
+
+	/**
+	 * Tells whether a {@code KILL} found nothing that runs, which ClickHouse reports as an error since version 26.11.
+	 *
+	 * @param failure what the client threw
+	 * @return {@code true} when there was nothing to end
+	 */
+	public static boolean isNothingToKill(Throwable failure) {
+		return findCause(failure, ServerException.class).filter((server) -> server.getCode() == NOTHING_TO_KILL).isPresent();
+	}
+
+	private static <T extends Throwable> Optional<T> findCause(Throwable failure, Class<T> type) {
 		for (Throwable current = failure; current != null; current = current.getCause()) {
-			if (current instanceof ServerException server) {
-				return !SHARED_FAILURE_CODES.contains(server.getCode());
+			if (type.isInstance(current)) {
+				return Optional.of(type.cast(current));
 			}
 		}
-		return false;
+		return Optional.empty();
 	}
 
 	/**

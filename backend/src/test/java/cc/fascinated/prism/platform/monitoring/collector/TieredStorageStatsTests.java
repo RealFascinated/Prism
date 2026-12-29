@@ -47,7 +47,7 @@ class TieredStorageStatsTests {
 		QueryProperties queryProperties = TestProperties.query();
 		monitoringProperties = TestProperties.monitoring();
 		SimpleMeterRegistry registry = new SimpleMeterRegistry();
-		queryRunner = new QueryRunner(queryProperties, client, new ClickHouseMetrics(registry),
+		queryRunner = new QueryRunner(queryProperties, properties(""), client, new ClickHouseMetrics(registry),
 			new SlowQueryRecorder(queryProperties, monitoringProperties, Clock.systemUTC(), registry));
 	}
 

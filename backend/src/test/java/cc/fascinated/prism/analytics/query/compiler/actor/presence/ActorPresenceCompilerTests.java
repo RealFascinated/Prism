@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorCoverage;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
+import cc.fascinated.prism.support.TestPins;
 import cc.fascinated.prism.support.TestProperties;
 import java.time.Duration;
 import java.time.Instant;
@@ -28,10 +29,10 @@ class ActorPresenceCompilerTests {
 	void scanLongerThanTheBudgetAnswersOverBudget() {
 		QueryProperties tightBudget = TestProperties.query(Map.of("prism.query.retained-scan-budget", "1d"));
 		ActorPresencePlan plan = new ActorPresencePlan(PROJECT_ID, KIND, PresenceMeasure.RETAINED_REACH,
-			List.of("player.join"), List.of(), "server", null, false, Instant.parse(DAY_START),
+			List.of("player.join"), null, false, Instant.parse(DAY_START),
 			Instant.parse(DAY_END), Instant.parse(DAY_START).toEpochMilli(), 0L, 0, null, false, 10, RETENTION_DAYS);
-		ActorCoverage coverage = new ActorCoverage(WATERMARK, LocalDate.ofInstant(HISTORY, ZoneOffset.UTC), true,
-			Duration.ofDays(7), 1L, 1L);
+		ActorCoverage coverage = new ActorCoverage(WATERMARK, LocalDate.ofInstant(HISTORY, ZoneOffset.UTC), false,
+			Duration.ofDays(7), TestPins.PINS);
 
 		CompiledActorPresence compiled = ActorPresenceCompiler.compile(plan, coverage, WATERMARK, tightBudget);
 

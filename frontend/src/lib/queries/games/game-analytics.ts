@@ -1,6 +1,8 @@
+import type { QueryFunctionContext } from "@tanstack/react-query"
 import type { components } from "@/api/schema"
 import { api } from "@/lib/http/api"
 import { requireData } from "@/lib/http/api-request"
+import { batchedQuery } from "@/lib/queries/query-batch"
 
 /**
  * A structured query over one range. The range is `from` and `to` as ISO-8601 instants; every
@@ -15,19 +17,35 @@ export type GameAnalyticsRequest = components["schemas"]["QueryRequest"] & {
 export type GameAnalyticsResponse = components["schemas"]["QueryResponse"]
 
 /**
- * Runs a structured query for a project. The project comes from the route, never the request
- * body, and the signal lets a navigation cancel a request nobody is waiting for.
- *
- * @param client the API client; a parameter so tests can answer requests without a backend
+ * Whether a query must not share a request, whose answers all arrive together: the first presence
+ * answer, whose instant every other card of its page waits for, and samples, which take many times
+ * as long as the rest.
  */
-export async function fetchGameAnalytics(
+function goesAlone(request: GameAnalyticsRequest): boolean {
+	return (
+		request.sample !== undefined ||
+		(request.presence !== undefined && request.presence.as_of === undefined)
+	)
+}
+
+/**
+ * Runs a page's structured query, in one request with the others the page asks for at that moment.
+ *
+ * @param projectId the project from the route
+ * @param request the query
+ * @param context what the query function was called with
+ * @throws ApiError with the status and code the query fails with
+ */
+export async function loadGameAnalytics(
 	projectId: string,
 	request: GameAnalyticsRequest,
-	signal?: AbortSignal,
-	client: Pick<typeof api, "POST"> = api
+	{ client, signal }: Pick<QueryFunctionContext, "client" | "signal">
 ): Promise<GameAnalyticsResponse> {
+	if (!goesAlone(request)) {
+		return batchedQuery(client, projectId, request, signal)
+	}
 	return requireData(
-		await client.POST("/api/v1/projects/{projectId}/query", {
+		await api.POST("/api/v1/projects/{projectId}/query", {
 			params: { path: { projectId } },
 			body: request,
 			signal,

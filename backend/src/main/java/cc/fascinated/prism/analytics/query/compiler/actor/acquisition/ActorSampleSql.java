@@ -5,6 +5,8 @@ import cc.fascinated.prism.analytics.query.compiler.actor.ActorPlan;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorScan;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorSql;
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorStatement;
+import cc.fascinated.prism.analytics.query.compiler.actor.source.ActorPlace;
+import cc.fascinated.prism.analytics.query.compiler.actor.source.ActorRows;
 import com.clickhouse.client.api.query.QuerySettings;
 import java.util.HashMap;
 import java.util.Map;
@@ -12,7 +14,8 @@ import java.util.Map;
 /**
  * Builds the numeric sample statement: the values of one event property in the window, grouped by the first touch of
  * their actor. The acquisition relation is joined on the actor ID inside ClickHouse, and an actor with no recorded value
- * falls into the Unknown group rather than being dropped.
+ * falls into the Unknown group rather than being dropped. Samples of an actor with the same value are counted before
+ * the join, so it sees each pair of actor and value once.
  */
 public final class ActorSampleSql {
 
@@ -36,19 +39,15 @@ public final class ActorSampleSql {
 		Map<String, Object> parameters = new HashMap<>(ActorSql.parameters(plan, scan));
 		parameters.put("sampleEventName", eventName);
 		parameters.put("maxGroups", maxGroups);
-		String sql = "WITH acquisition AS (" + ActorAcquisitionSql.relation(dimension) + "), "
+		String sql = "WITH acquisition AS (" + new ActorRows(ActorPlace.EVERYWHERE, null).touch("touch", dimension).sql() + "), "
 			+ "samples AS (SELECT actor_id, accurateCastOrNull(properties." + ClickHouseSql.quoteIdentifier(property)
-			+ ", 'Float64') AS sample_value FROM events "
-			+ "WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} "
-			+ "AND event_name = {sampleEventName:String} "
-			+ "AND timestamp >= fromUnixTimestamp64Milli({reportFromMs:Int64}) "
-			+ "AND timestamp < fromUnixTimestamp64Milli({reportToMs:Int64}) "
-			+ "AND received_at < fromUnixTimestamp64Milli({receiptMs:Int64}) AND actor_id != ''"
-			+ ActorSql.partitionFilter(plan) + "), "
-			+ "grouped AS (SELECT toUInt8(a.has_state = 1 AND a.present = 1) AS group_known, "
-			+ "if(a.has_state = 1 AND a.present = 1, a.value, '') AS group_value, "
-			+ "toInt64(uniqExact(s.actor_id)) AS actors, toInt64(count()) AS samples, "
-			+ "quantileExact(0.5)(s.sample_value) AS p50, quantileExact(0.95)(s.sample_value) AS p95 "
+			+ ", 'Float64') AS sample_value, count() AS repeats FROM "
+			+ ActorSql.EVENTS + " AND event_name = {sampleEventName:String}"
+			+ ActorSql.between("{reportFromMs:Int64}", "{reportToMs:Int64}") + ActorSql.partitionFilter(plan) + " GROUP BY actor_id, sample_value), "
+			+ "grouped AS (SELECT toUInt8(" + ActorAcquisitionSql.hasValue("a.touch") + ") AS group_known, "
+			+ ActorAcquisitionSql.value("a.touch") + " AS group_value, "
+			+ "toInt64(uniqExact(s.actor_id)) AS actors, toInt64(sum(s.repeats)) AS samples, "
+			+ percentile("0.5") + " AS p50, " + percentile("0.05") + " AS p95 "
 			+ "FROM samples AS s LEFT JOIN acquisition AS a ON a.actor_id = s.actor_id "
 			+ "WHERE s.sample_value IS NOT NULL GROUP BY group_known, group_value) "
 			+ "SELECT group_known, group_value, actors, samples, p50, p95, total_groups FROM ("
@@ -57,5 +56,13 @@ public final class ActorSampleSql {
 			+ "WHERE group_known = 0 OR group_rank <= {maxGroups:UInt64} "
 			+ "ORDER BY group_known DESC, samples DESC, group_value ASC";
 		return new ActorStatement("sample_" + property, sql, Map.copyOf(parameters), settings);
+	}
+
+	/**
+	 * Finds the value that a share of the samples lies above. It ranks from the highest value down because a weighted
+	 * quantile that ranks upwards takes the lower of two middle values, where every other percentile takes the higher one.
+	 */
+	private static String percentile(String shareAbove) {
+		return "-quantileExactWeighted(" + shareAbove + ")(-s.sample_value, s.repeats)";
 	}
 }

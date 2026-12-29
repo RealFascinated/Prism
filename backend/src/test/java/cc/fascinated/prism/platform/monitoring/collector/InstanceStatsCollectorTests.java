@@ -6,9 +6,7 @@ import static cc.fascinated.prism.platform.monitoring.collector.StatsPoints.valu
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseProperties;
-import cc.fascinated.prism.analytics.ingest.clickhouse.EventWriter;
 import cc.fascinated.prism.analytics.ingest.commit.BatchKey;
-import cc.fascinated.prism.analytics.ingest.commit.CommitTable;
 import cc.fascinated.prism.analytics.ingest.commit.IngestBatch;
 import cc.fascinated.prism.analytics.ingest.commit.IngestCommitter;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedEvent;
@@ -77,9 +75,9 @@ class InstanceStatsCollectorTests extends IntegrationTestBase {
 
 		queryRunner.run("SELECT sum(cityHash64(number)) FROM numbers(2000000)", Map.of(), Map.of());
 		UUID projectId = UUID.randomUUID();
-		committer.commit(IngestBatch.of(BatchKey.of(projectId, UUID.randomUUID())).with(CommitTable.EVENTS,
-			EventWriter.encode(projectId, 30, Instant.now(), List.of(new ValidatedEvent("cpu_test",
-				Instant.parse("2026-01-01T00:00:00Z"), null, "generic", "", new LinkedHashMap<>())))));
+		committer.commit(IngestBatch.of(BatchKey.of(projectId, UUID.randomUUID()), 1, projectId, 30, Instant.now(),
+			List.of(new ValidatedEvent("cpu_test", Instant.parse("2026-01-01T00:00:00Z"), null, "generic", "",
+				new LinkedHashMap<>()))));
 		clickHouse.execute("SYSTEM FLUSH LOGS").get();
 		List<ValidatedMetric> events = collect(clickHouseStats, Instant.now().plusSeconds(20));
 

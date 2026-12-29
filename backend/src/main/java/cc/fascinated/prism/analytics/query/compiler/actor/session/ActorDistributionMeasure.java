@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.query.compiler.actor.session;
 
+import cc.fascinated.prism.analytics.actor.tile.DocumentTiles;
 import cc.fascinated.prism.analytics.query.compiler.shared.model.WireNamed;
 import java.util.List;
 
@@ -36,7 +37,7 @@ public enum ActorDistributionMeasure implements WireNamed {
 	 */
 	public List<Long> edges() {
 		return switch (this) {
-			case FIRST_SESSION_MS_BUCKETS -> List.of(0L, 60_000L, 300_000L, 600_000L, 900_000L, 1_800_000L, 3_600_000L);
+			case FIRST_SESSION_MS_BUCKETS -> DocumentTiles.FIRST_SESSION_EDGES;
 			case SECOND_SESSION_GAP_MS -> List.of(0L, 300_000L, 1_800_000L, 3_600_000L, 21_600_000L, 86_400_000L);
 			case PLAYTIME_MS_BUCKETS -> List.of(0L, 300_000L, 900_000L, 1_800_000L, 3_600_000L, 7_200_000L, 14_400_000L,
 				28_800_000L);

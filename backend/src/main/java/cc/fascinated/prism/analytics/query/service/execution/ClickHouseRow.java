@@ -115,6 +115,10 @@ public final class ClickHouseRow implements QueryRow {
 		return getList(columns.positions().require(column));
 	}
 
+	public long[] getLongs(String column) {
+		return getLongs(columns.positions().require(column));
+	}
+
 	/**
 	 * Returns a value that is read as a number, rejecting a null and a column whose type has no number reading.
 	 *

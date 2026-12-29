@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * Writes and reads actor events and first-touch states straight in ClickHouse, so the actor tests can place each row at
@@ -85,23 +86,6 @@ public final class ActorFixtures {
 	}
 
 	/**
-	 * Returns the aggregated row of one group, failing the test when the query returned no such group.
-	 *
-	 * @param rows the rows of one statement
-	 * @param groupState the group state column value, such as {@code value} or {@code other}
-	 * @param groupValue the group value column value
-	 * @return the matching row
-	 */
-	public static GenericRecord groupRow(List<GenericRecord> rows, String groupState, String groupValue) {
-		for (GenericRecord row : rows) {
-			if (row.getString("group_state").equals(groupState) && row.getString("group_value").equals(groupValue)) {
-				return row;
-			}
-		}
-		throw new AssertionError("no " + groupState + " group " + groupValue);
-	}
-
-	/**
 	 * Returns the epoch milliseconds of the instant the given number of days before now.
 	 *
 	 * @param days how many days back
@@ -148,51 +132,45 @@ public final class ActorFixtures {
 	}
 
 	/**
-	 * Writes the first-touch state of one actor at revision 1, as {@code actor_first_touch} stores it.
+	 * Writes a visit to the network, from a {@code network.join} to a {@code network.quit}.
 	 *
-	 * @param client     the ClickHouse client
-	 * @param projectId  the project the actor belongs to
-	 * @param actorKind  the actor kind
-	 * @param dimension  the acquisition dimension the state is for
-	 * @param actorId    the actor
-	 * @param present    whether the first touch carried the dimension; {@code false} records a measured absence
-	 * @param value      the dimension's value, or empty when absent
-	 * @param atMs       when the first touch happened, in epoch milliseconds
+	 * @param client the ClickHouse client
+	 * @param projectId the project the actor belongs to
+	 * @param actorKind the actor kind, which must be under the rules of the Minecraft preset
+	 * @param actorId the actor
+	 * @param startMs when the visit started, in epoch milliseconds
+	 * @param lengthMs how long it lasted, at least one millisecond; a quit at the time of its join replays before it
 	 */
-	public static void seedFirstTouch(Client client, UUID projectId, String actorKind, String dimension, String actorId,
-		boolean present, String value, long atMs) {
-		seedFirstTouches(client, projectId, actorKind, dimension,
-			List.of(new FirstTouchRow(actorId, present, value, atMs)));
+	public static void insertVisit(Client client, UUID projectId, String actorKind, String actorId, long startMs,
+		long lengthMs) {
+		insertEvent(client, projectId, actorKind, "network.join", actorId, startMs, startMs, "{}");
+		insertEvent(client, projectId, actorKind, "network.quit", actorId, startMs + lengthMs, startMs + lengthMs, "{}");
 	}
 
 	/**
-	 * Writes the revision 1 first-touch states of many actors of one project, actor kind and dimension in a single
-	 * statement.
+	 * Writes events as the next ingest group, which is how the actor engine finds events of a kind it has already built.
 	 *
-	 * @param client    the ClickHouse client
-	 * @param projectId the project the actors belong to
+	 * @param jdbcTemplate hands out the group's number
+	 * @param client the ClickHouse client
+	 * @param projectId the project the events belong to
 	 * @param actorKind the actor kind
-	 * @param dimension the acquisition dimension the states are for
-	 * @param rows      the actors' first touches
+	 * @param events the events of the group
 	 */
-	public static void seedFirstTouches(Client client, UUID projectId, String actorKind, String dimension,
-		List<FirstTouchRow> rows) {
-		String selects = rows.stream()
-			.map(row -> {
-				String digest = "'digest-" + row.actorId() + "-" + row.atMs() + "'";
-				return "SELECT toUUID('" + projectId + "'), '" + actorKind + "', '" + row.actorId() + "', '" + dimension
-					+ "', 1, argMinState(tuple(toUInt8(" + (row.present() ? 1 : 0) + "), '" + row.value()
-					+ "'), tuple(fromUnixTimestamp64Milli(" + row.atMs() + "), fromUnixTimestamp64Milli(" + row.atMs() + "), "
-					+ digest + ")), fromUnixTimestamp64Milli(" + row.atMs() + "), " + RETENTION_DAYS;
-			})
-			.collect(Collectors.joining(" UNION ALL "));
-		client.execute("INSERT INTO actor_first_touch (project_id, actor_kind, actor_id, dimension, revision, "
-			+ "first_state, first_at, retention_days) " + selects).join();
+	public static void insertGroup(JdbcTemplate jdbcTemplate, Client client, UUID projectId, String actorKind,
+		List<GroupEvent> events) {
+		long group = jdbcTemplate.queryForObject("UPDATE ingest_head SET last_id = last_id + 1 RETURNING last_id", Long.class);
+		String values = events.stream()
+			.map((event) -> "('" + projectId + "', '" + actorKind + "', '" + event.eventName() + "', '" + event.actorId()
+				+ "', fromUnixTimestamp64Milli(" + event.timestampMs() + "), fromUnixTimestamp64Milli(" + event.receivedMs()
+				+ "), " + RETENTION_DAYS + ", '" + event.propertiesJson() + "', " + group + ")")
+			.collect(Collectors.joining(", "));
+		client.execute("INSERT INTO events (project_id, actor_kind, event_name, actor_id, timestamp, received_at, "
+			+ "retention_days, properties, ingest_group) " + SharedClickHouse.SYNCHRONOUS_INSERT + "VALUES " + values).join();
 	}
 
 	public record EventRow(String actorId, long timestampMs, long receivedMs, String propertiesJson) {
 	}
 
-	public record FirstTouchRow(String actorId, boolean present, String value, long atMs) {
+	public record GroupEvent(String eventName, String actorId, long timestampMs, long receivedMs, String propertiesJson) {
 	}
 }

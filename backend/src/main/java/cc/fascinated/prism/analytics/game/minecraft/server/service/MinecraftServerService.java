@@ -25,7 +25,6 @@ import cc.fascinated.prism.platform.audit.model.AuditTargetType;
 import cc.fascinated.prism.platform.audit.service.AuditService;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -68,47 +67,17 @@ public class MinecraftServerService implements PartitionResolver, ServerScopeRes
 		this.clock = clock;
 	}
 
-	/**
-	 * Resolves a proxy backend name to the registered server it belongs to. An ambiguous name, one shared by two servers
-	 * of the project, resolves to nothing rather than to a guess, so the name stays unattributed.
-	 *
-	 * @param projectId the project the event was sent to
-	 * @param backendName the backend name from the proxy event
-	 * @return the server ID, or empty when no server or more than one server is linked to the name
-	 */
-	public Optional<UUID> resolveProxyBackend(UUID projectId, String backendName) {
-		List<UUID> serverIds = serverRepository.findIdsByProxyBackend(projectId, backendName);
-		return serverIds.size() == 1 ? Optional.of(serverIds.getFirst()) : Optional.empty();
-	}
-
-	/**
-	 * Resolves several distinct proxy backend names of one project in one lookup. A name linked to no server or to two
-	 * servers is left out, so it stays unattributed exactly as {@link #resolveProxyBackend} decides.
-	 *
-	 * @param projectId the project the events were sent to
-	 * @param partitionNames the distinct backend names from the proxy events
-	 * @return the unambiguous name-to-server mapping
-	 */
 	@Override
-	public Map<String, UUID> resolvePartitions(UUID projectId, Collection<String> partitionNames) {
-		if (partitionNames.isEmpty()) {
-			return Map.of();
-		}
-		Map<String, UUID> resolved = new HashMap<>();
-		Set<String> ambiguous = new HashSet<>();
-		for (Object[] row : serverRepository.findProxyBackendIds(projectId, partitionNames)) {
-			String name = (String) row[0];
-			UUID serverId = (UUID) row[1];
-			if (ambiguous.contains(name)) {
-				continue;
-			}
-			UUID previous = resolved.putIfAbsent(name, serverId);
-			if (previous != null && !previous.equals(serverId)) {
-				resolved.remove(name);
-				ambiguous.add(name);
+	public Map<String, UUID> routedNames(UUID projectId) {
+		Map<String, UUID> servers = new HashMap<>();
+		Set<String> shared = new HashSet<>();
+		for (Object[] row : serverRepository.findAllProxyBackendIds(projectId)) {
+			if (servers.put((String) row[0], (UUID) row[1]) != null) {
+				shared.add((String) row[0]);
 			}
 		}
-		return Map.copyOf(resolved);
+		servers.keySet().removeAll(shared);
+		return Map.copyOf(servers);
 	}
 
 	/**
@@ -126,7 +95,7 @@ public class MinecraftServerService implements PartitionResolver, ServerScopeRes
 		return serverRepository.findById(new MinecraftServerId(projectId, serverId)).map((row) -> {
 			String backendName = row.getProxyBackend();
 			boolean resolvesHere = backendName != null
-				&& resolveProxyBackend(projectId, backendName).equals(Optional.of(serverId));
+				&& serverId.equals(routedNames(projectId).get(backendName));
 			return resolvesHere ? List.of(backendName) : List.of();
 		});
 	}

@@ -23,8 +23,13 @@ public final class EventsTableSwitch {
 	static final String REBUILT = "events_v2";
 
 	private static final String TARGET_SORTING_KEY = "project_id, event_name, timestamp";
-	private static final List<String> VIEWS = List.of("events_hourly_mv", "actor_day_mv", "actor_first_touch_mv",
-		"actor_receipts_mv", "events_received_minute_mv");
+	private static final String INGEST_GROUP_MIGRATION = "V94__events_ingest_group.sql";
+	private static final List<String> LATER_MIGRATIONS = List.of("V90__events_property_count.sql",
+		"V91__materialize_event_property_counts.sql", INGEST_GROUP_MIGRATION, "V103__events_ingest_group_column.sql",
+		"V104__events_ingest_group_index.sql", "V105__events_property_count_default.sql",
+		"V106__events_merge_settings.sql");
+	private static final List<String> VIEWS = List.of("events_hourly_mv", "actor_first_touch_mv",
+		"events_received_minute_mv");
 
 	/**
 	 * Swaps in the rebuilt table at once when {@code events} holds no row, which is the case on a new install. A table
@@ -78,24 +83,37 @@ public final class EventsTableSwitch {
 	 */
 	static void exchange(Client client, Runnable fence) {
 		if (!hasTargetShape(client, EVENTS)) {
-			preparePropertyCounts(client, fence);
+			addLaterColumns(client, fence);
 			execute(client, fence, "EXCHANGE TABLES " + EVENTS + " AND " + REBUILT);
 		}
 	}
 
 	/**
-	 * Carries the property count migration across the exchange, including any rows copied before the migration ran.
+	 * Carries the migrations that changed {@code events} after the rebuilt table was created across the exchange, including
+	 * any rows copied before they ran.
 	 *
 	 * @param client the client to run statements on
 	 * @param fence runs before each statement
 	 */
-	private static void preparePropertyCounts(Client client, Runnable fence) {
-		String path = "db/migration/clickhouse/";
-		String[] migrations = {"V90__events_property_count.sql", "V91__materialize_event_property_counts.sql"};
-		for (String migration : migrations) {
-			execute(client, fence,
-				readSql(path + migration).replace("ALTER TABLE " + EVENTS + " ", "ALTER TABLE " + REBUILT + " "));
+	private static void addLaterColumns(Client client, Runnable fence) {
+		for (String migration : LATER_MIGRATIONS) {
+			migrateRebuilt(client, fence, migration);
 		}
+	}
+
+	/**
+	 * Gives the rebuilt table the ingest group column, which the copy fills and which the table was created without.
+	 *
+	 * @param client the client to run statements on
+	 * @param fence runs before the statement
+	 */
+	static void addIngestGroup(Client client, Runnable fence) {
+		migrateRebuilt(client, fence, INGEST_GROUP_MIGRATION);
+	}
+
+	private static void migrateRebuilt(Client client, Runnable fence, String migration) {
+		execute(client, fence, readSql("db/migration/clickhouse/" + migration)
+			.replace("ALTER TABLE " + EVENTS + " ", "ALTER TABLE " + REBUILT + " "));
 	}
 
 	static void createViews(Client client, Runnable fence) {

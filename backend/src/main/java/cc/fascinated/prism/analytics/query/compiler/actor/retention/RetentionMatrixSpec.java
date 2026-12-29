@@ -1,8 +1,7 @@
 package cc.fascinated.prism.analytics.query.compiler.actor.retention;
 
-import java.util.List;
-
 import cc.fascinated.prism.analytics.query.compiler.actor.ActorQueryCompiler;
+import java.util.List;
 
 /**
  * A validated retention matrix request, with every value already parsed and checked against the kind's rules.
@@ -16,4 +15,11 @@ import cc.fascinated.prism.analytics.query.compiler.actor.ActorQueryCompiler;
  */
 public record RetentionMatrixSpec(RetentionPeriod period, RetentionVariant variant, int horizonDays, int minimumCohort,
 	String split, List<RetentionFilter> filters) {
+
+	/**
+	 * @return whether the stored counts over all actors have what the matrix shows, given that they answer its plan
+	 */
+	public boolean isCounted() {
+		return variant == RetentionVariant.EXACT && !RetentionMatrixSql.DROPPED_OFF.equals(split) && filters.isEmpty();
+	}
 }

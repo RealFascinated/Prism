@@ -70,25 +70,11 @@ public record QueryResponse(
 	 *
 	 * @param from      start of the range
 	 * @param to        end of the range, exclusive
-	 * @param elapsedMs how long the database took to answer
-	 * @param coverage  what the actor data behind the answer covers
+	 * @param startedAt when the work on the answer began, from {@link System#nanoTime}
+	 * @param coverage  what the actor data behind the answer covers, or {@code null} when the answer states it itself
 	 * @return the builder
 	 */
-	public static QueryResponseBuilder forWindow(Instant from, Instant to, long elapsedMs, ActorCoverageResponse coverage) {
-		return builder().from(from).to(to).elapsedMs(elapsedMs).coverage(coverage);
-	}
-
-	/**
-	 * Builds the response of a presence query, which carries its values in {@code presence} and no series or table.
-	 *
-	 * @param from      start of the requested range
-	 * @param to        end of the requested range
-	 * @param elapsedMs how long the database took to answer
-	 * @param presence  the presence answer
-	 * @return the response
-	 */
-	public static QueryResponse ofPresence(Instant from, Instant to, long elapsedMs, PresenceResult presence) {
-		return new QueryResponse(from, to, elapsedMs, null, null, null, null, null, null, null, null, null, null,
-			presence, null, null, null, null, null, null);
+	public static QueryResponseBuilder forWindow(Instant from, Instant to, long startedAt, ActorCoverageResponse coverage) {
+		return builder().from(from).to(to).elapsedMs((System.nanoTime() - startedAt) / 1_000_000).coverage(coverage);
 	}
 }

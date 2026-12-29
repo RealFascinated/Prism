@@ -2,7 +2,6 @@ package cc.fascinated.prism.analytics.game.minecraft.domain.repository;
 
 import cc.fascinated.prism.analytics.game.minecraft.domain.model.MinecraftDomainRow;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -16,7 +15,7 @@ import org.springframework.data.repository.query.Param;
  * Reads and writes {@code minecraft_domains}, the project's join domain list. Every read and write is qualified by
  * project, and every change is guarded by the revision the caller last read, so two editors cannot overwrite each other.
  */
-public interface MinecraftDomainRepository extends JpaRepository<MinecraftDomainRow, UUID> {
+public interface MinecraftDomainRepository extends JpaRepository<MinecraftDomainRow, UUID>, ListedHostLookup {
 
 	/**
 	 * Finds one of a project's domain labels.
@@ -46,16 +45,6 @@ public interface MinecraftDomainRepository extends JpaRepository<MinecraftDomain
 	 */
 	@Query("SELECT COUNT(d) FROM MinecraftDomainRow d WHERE d.projectId = :projectId")
 	long countOfProject(@Param("projectId") UUID projectId);
-
-	/**
-	 * Finds which of the given hosts a project lists.
-	 *
-	 * @param projectId the project
-	 * @param hosts the normalised hosts to check
-	 * @return the hosts the project lists, a subset of {@code hosts}
-	 */
-	@Query("SELECT d.host FROM MinecraftDomainRow d WHERE d.projectId = :projectId AND d.host IN :hosts")
-	List<String> findListedHosts(@Param("projectId") UUID projectId, @Param("hosts") Collection<String> hosts);
 
 	/**
 	 * Changes a domain's host, display name and notes in one statement, only when it is still at the expected revision.

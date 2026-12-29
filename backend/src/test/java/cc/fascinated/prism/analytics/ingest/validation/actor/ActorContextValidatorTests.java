@@ -11,7 +11,6 @@ import cc.fascinated.prism.analytics.ingest.parse.ParsedEvent;
 import cc.fascinated.prism.analytics.ingest.validation.EventValidator;
 import cc.fascinated.prism.analytics.ingest.validation.ValidationResult;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack;
-import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventDescriptor;
 import cc.fascinated.prism.analytics.pack.service.PackRegistry;
 import cc.fascinated.prism.common.geo.CountryDatabase;
 import cc.fascinated.prism.common.geo.CountryLookup;
@@ -102,8 +101,7 @@ class ActorContextValidatorTests {
 		ActorRules rules = withStreamKeys(rulesByKind(minecraft).get("player"), new StreamKeys("target", null, 8,
 			"grace_ms", 1000, new ActivityWindow("active_ms", "window_ms", 300_000)));
 		ActorBatchContext batch = new ActorBatchContext(ApiKeyKind.SECRET, Map.of("player", rules),
-			eventsByName(minecraft), minecraft.propertySchemas(), Optional.empty(), UUID.randomUUID(), Map.of(), Map.of(),
-			new PackFieldSets(eventsByName(minecraft)));
+			new IngestCatalogue(minecraft, Map.of()), Optional.empty(), UUID.randomUUID());
 
 		assertThat(outcome(playerEvent("player.join", "backend", "\"target\":\"lobby\",\"grace_ms\":1000"), batch))
 			.isEqualTo("accepted");
@@ -222,9 +220,8 @@ class ActorContextValidatorTests {
 	}
 
 	private static ActorBatchContext batchOf(ProjectPack pack) {
-		return new ActorBatchContext(ApiKeyKind.SECRET, rulesByKind(pack), eventsByName(pack),
-			pack.propertySchemas(), Optional.empty(), UUID.randomUUID(), Map.of(), Map.of(),
-			new PackFieldSets(eventsByName(pack)));
+		return new ActorBatchContext(ApiKeyKind.SECRET, rulesByKind(pack), new IngestCatalogue(pack, Map.of()),
+			Optional.empty(), UUID.randomUUID());
 	}
 
 	/**
@@ -245,9 +242,5 @@ class ActorContextValidatorTests {
 
 	private static Map<String, ActorRules> rulesByKind(ProjectPack pack) {
 		return pack.presets().values().stream().collect(Collectors.toMap(ActorRules::kind, Function.identity()));
-	}
-
-	private static Map<String, EventDescriptor> eventsByName(ProjectPack pack) {
-		return pack.events().stream().collect(Collectors.toMap(EventDescriptor::name, Function.identity()));
 	}
 }

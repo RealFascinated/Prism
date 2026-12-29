@@ -12,7 +12,7 @@ import java.util.List;
  * when the data is not yet complete ({@code status} is not {@code ok}), never zero.
  *
  * @param measure         the distribution that was computed
- * @param status          {@code ok}, {@code building} while the kind's history is backfilling, or {@code partial} when no day is settled yet
+ * @param status          {@code ok}, {@code building} while the kind's history is being built, or {@code partial} when no day is settled yet
  * @param edges           lower edges of the buckets in milliseconds, ascending; bucket {@code i} covers {@code [edges[i], edges[i+1])} and the last is open-ended
  * @param counts          actors per bucket, aligned with {@code edges}
  * @param eligible        actors the buckets or the rate describe

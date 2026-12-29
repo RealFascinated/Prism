@@ -1,7 +1,6 @@
 package cc.fascinated.prism.analytics.actor.service;
 
 import cc.fascinated.prism.analytics.actor.dto.ActorKindResponse;
-import cc.fascinated.prism.analytics.actor.model.ActorBackfillTarget;
 import cc.fascinated.prism.analytics.actor.model.ActorKindRow;
 import cc.fascinated.prism.analytics.actor.model.ActorKindRules;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
@@ -89,16 +88,6 @@ public class ActorKindService {
 	}
 
 	/**
-	 * Lists every enabled kind of a live project with its retention, the input of the {@code actor_day} backfill.
-	 *
-	 * @return the backfill targets
-	 */
-	@Transactional(readOnly = true)
-	public List<ActorBackfillTarget> backfillTargets() {
-		return actorKindRepository.findBackfillTargets();
-	}
-
-	/**
 	 * Lists the kinds a project has enabled, with their revision and any pending change.
 	 *
 	 * @param userId the caller
@@ -160,7 +149,7 @@ public class ActorKindService {
 	 * @throws ApiException 503 {@code project_maintenance} while a mutation holds the project's fence
 	 */
 	public Map<String, ActorRules> resolveForIngest(UUID projectId, Collection<String> kinds) {
-		List<ActorKindRules> rows = actorKindRepository.findRulesOfKindsOrFenced(projectId, kinds.toArray(String[]::new));
+		List<ActorKindRules> rows = actorKindRepository.findRulesOfKindsOrFenced(projectId, kinds);
 		Map<String, ActorRules> rulesByKind = HashMap.newHashMap(rows.size());
 		for (ActorKindRules row : rows) {
 			if (row.fenced()) {
@@ -172,45 +161,33 @@ public class ActorKindService {
 	}
 
 	/**
-	 * Parses the published rules of a kind row the caller already loaded, so a read that also pins the row's revision
-	 * uses the same rules text.
-	 *
-	 * @param row the kind row
-	 * @return the published rules
-	 */
-	public ActorRules publishedRules(ActorKindRow row) {
-		return readRules(row.getRules());
-	}
-
-	/**
-	 * Reads the rules an edit staged and that wait for their rebuild, so the rebuild replays under them.
-	 *
-	 * @param row the kind row
-	 * @return the staged rules, or {@code null} when no edit waits
-	 */
-	public ActorRules stagedRules(ActorKindRow row) {
-		return row.getPendingRules() == null ? null : readRules(row.getPendingRules());
-	}
-
-	/**
 	 * Republishes a kind's current rules at a new revision, so its sessions rebuild through the scheduler. Used when game
-	 * data the kind's sessions read changes, such as a server link. A kind with an edit already waiting needs nothing more:
-	 * that edit publishes a new revision too.
+	 * data the kind's sessions read changes, such as a server link. When a rebuild already waits or runs it starts over,
+	 * because it may have read the data before the change.
 	 *
 	 * @param projectId the project
 	 * @param kind the kind to republish; a kind the project has not enabled is left alone
 	 */
 	@Transactional
 	public void republish(UUID projectId, String kind) {
-		actorKindRepository.findOfProject(projectId, kind).ifPresent((row) ->
-			actorKindRepository.stagePendingRules(projectId, kind, row.getRevision(), row.getRules()));
+		actorKindRepository.findOfProject(projectId, kind).ifPresent((row) -> {
+			if (actorKindRepository.stagePendingRules(projectId, kind, row.getRevision(), row.getRules()) == 0) {
+				actorKindRepository.restartStagedRebuild(projectId, kind);
+			}
+		});
 	}
 
 	private ActorKindResponse toResponse(ActorKindRow row) {
 		return ActorKindResponse.of(row, readRules(row.getRules()));
 	}
 
-	private ActorRules readRules(String rulesJson) {
+	/**
+	 * Reads stored rules.
+	 *
+	 * @param rulesJson the rules as stored
+	 * @return the rules
+	 */
+	public ActorRules readRules(String rulesJson) {
 		try {
 			return objectMapper.readValue(rulesJson, ActorRules.class);
 		} catch (JacksonException exception) {

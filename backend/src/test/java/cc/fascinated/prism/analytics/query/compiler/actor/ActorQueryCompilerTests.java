@@ -8,6 +8,7 @@ import cc.fascinated.prism.analytics.actor.model.ValueFormat;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
 import cc.fascinated.prism.identity.apikey.model.ApiKeyKind;
+import cc.fascinated.prism.support.TestPins;
 import cc.fascinated.prism.support.TestProperties;
 import java.time.Duration;
 import java.time.Instant;
@@ -58,10 +59,10 @@ class ActorQueryCompilerTests {
 	}
 
 	@Test
-	void readsNoHistoryWhileTheKindIsBackfilling() {
+	void readsNothingWhileTheKindIsFenced() {
 		ActorPlan plan = plan(request(List.of(ActorMetric.DAU), null, null, window(3), List.of()), properties(1825));
 		CompiledActorQuery compiled = ActorQueryCompiler.compile(plan,
-			new ActorCoverage(WATERMARK, FIRST.minusDays(10), false, LATENESS, 1L, 1L), properties(1825));
+			new ActorCoverage(WATERMARK, FIRST.minusDays(10), true, LATENESS, TestPins.PINS), properties(1825));
 
 		assertThat(compiled.building()).isTrue();
 		assertThat(compiled.statements()).isEmpty();
@@ -72,7 +73,7 @@ class ActorQueryCompilerTests {
 		ActorPlan plan = plan(request(List.of(ActorMetric.DAU), null, null, window(3), List.of()), properties(1825));
 		CompiledActorQuery compiled = ActorQueryCompiler.compile(plan,
 			new ActorCoverage(FIRST.minusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC), FIRST.minusDays(10),
-				true, LATENESS, 1L, 1L), properties(1825));
+				false, LATENESS, TestPins.PINS), properties(1825));
 
 		assertThat(compiled.statements()).isEmpty();
 		assertThat(compiled.building()).isFalse();
@@ -84,7 +85,7 @@ class ActorQueryCompilerTests {
 			properties(30));
 
 		assertApiError(() -> ActorQueryCompiler.compile(plan,
-			new ActorCoverage(WATERMARK, FIRST.minusDays(60), true, LATENESS, 1L, 1L), properties(30)), "invalid_query");
+			new ActorCoverage(WATERMARK, FIRST.minusDays(60), false, LATENESS, TestPins.PINS), properties(30)), "invalid_query");
 	}
 
 	@Test
@@ -92,7 +93,7 @@ class ActorQueryCompilerTests {
 		ActorPlan plan = ActorQueryCompiler.plan(PROJECT, pack(), rules(),
 			request(List.of(ActorMetric.DAU), null, null, window(3), List.of()), 30, properties(1825));
 		CompiledActorQuery compiled = ActorQueryCompiler.compile(plan,
-			new ActorCoverage(WATERMARK, FIRST.minusDays(60), true, LATENESS, 1L, 1L), properties(1825));
+			new ActorCoverage(WATERMARK, FIRST.minusDays(60), false, LATENESS, TestPins.PINS), properties(1825));
 
 		assertThat(compiled.statements().getFirst().parameters()).containsEntry("scanFrom", "2026-01-03");
 	}

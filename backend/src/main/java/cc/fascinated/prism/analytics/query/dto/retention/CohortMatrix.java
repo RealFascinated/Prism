@@ -9,7 +9,7 @@ import java.util.List;
 /**
  * A retention matrix answer. Counts are actors; fractions are {@code returned / eligible}.
  *
- * @param status          {@code ok}, {@code building} while the kind's history is backfilling, or {@code partial} when no day is settled yet
+ * @param status          {@code ok}, {@code building} while the kind's history is being built, or {@code partial} when no day is settled yet
  * @param period          the cohort period
  * @param variant         the retention variant
  * @param horizonDays     the last offset

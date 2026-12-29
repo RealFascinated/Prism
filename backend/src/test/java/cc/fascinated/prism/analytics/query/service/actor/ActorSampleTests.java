@@ -4,18 +4,17 @@ import static cc.fascinated.prism.support.Problems.assertApiError;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
-import cc.fascinated.prism.analytics.query.dto.actor.ActorSample;
-import cc.fascinated.prism.analytics.query.dto.actor.ActorSample.ActorSampleGroup;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import cc.fascinated.prism.analytics.query.dto.QueryResponse;
+import cc.fascinated.prism.analytics.query.dto.actor.ActorSample.ActorSampleGroup;
+import cc.fascinated.prism.analytics.query.dto.actor.ActorSample;
 import cc.fascinated.prism.support.ActorFixtures;
-import cc.fascinated.prism.support.ActorKindFixtures;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -25,7 +24,6 @@ import org.junit.jupiter.api.Test;
  */
 class ActorSampleTests extends ActorAnswerTestBase {
 
-	private static final String KIND = "player";
 	private static final int RETENTION_DAYS = 90;
 	private static final Instant HISTORY = Instant.parse("2026-10-01T00:00:00Z");
 	private static final Instant MONDAY_NOON = Instant.parse("2026-10-05T12:00:00Z");
@@ -37,34 +35,33 @@ class ActorSampleTests extends ActorAnswerTestBase {
 
 	@BeforeEach
 	void createSampleService() {
-		samples = new ActorSampleService(actorKinds, packs, runner, queryProperties, coverage(),
-			(resolvedProject, resolvedServer) -> Optional.empty());
-		projectId = ActorKindFixtures.seedKindProject(jdbcTemplate, mapper, packs, activityNames, KIND,
-			RETENTION_DAYS, HISTORY, WATERMARK);
+		samples = new ActorSampleService(actorKinds, packs, runner, queryProperties, coverage());
+		projectId = seedKind(RETENTION_DAYS, HISTORY);
 	}
 
 	@Test
 	void sampleGroupsPingByCountryAndKeepsActorsWithoutACountryInUnknown() {
 		long received = MONDAY_NOON.plusSeconds(60).toEpochMilli();
-		ActorFixtures.seedFirstTouch(client, projectId, KIND, "country", "german", true, "DE", MONDAY_NOON.toEpochMilli());
-		ActorFixtures.seedFirstTouch(client, projectId, KIND, "country", "american", true, "US", MONDAY_NOON.toEpochMilli());
-		for (long ping : List.of(10L, 20L, 30L)) {
-			ActorFixtures.insertEvent(client, projectId, KIND, "player.heartbeat", "german",
-				MONDAY_NOON.toEpochMilli(), received, "{\"ping_ms\":" + ping + "}");
-		}
+		ActorFixtures.insertEvent(client, projectId, KIND, "network.join", "german", MONDAY_NOON.toEpochMilli(), received,
+			"{\"country\":\"DE\"}");
+		ActorFixtures.insertEvent(client, projectId, KIND, "network.join", "american", MONDAY_NOON.toEpochMilli(), received,
+			"{\"country\":\"US\"}");
+		ActorFixtures.insertEvents(client, projectId, KIND, "player.heartbeat", Stream.of(10, 20, 20, 30, 40, 50)
+			.map((ping) -> new ActorFixtures.EventRow("german", MONDAY_NOON.toEpochMilli(), received, "{\"ping_ms\":" + ping + "}"))
+			.toList());
 		ActorFixtures.insertEvent(client, projectId, KIND, "player.heartbeat", "american",
 			MONDAY_NOON.toEpochMilli(), received, "{\"ping_ms\":100}");
 		ActorFixtures.insertEvent(client, projectId, KIND, "player.heartbeat", "nobody-recorded",
 			MONDAY_NOON.toEpochMilli(), received, "{\"ping_ms\":50}");
 
-		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, RETENTION_DAYS, WATERMARK);
+		publish(projectId);
 		ActorSample answer = sample(projectId, "player.heartbeat", "ping_ms", "country").sample();
 
 		assertThat(answer.status()).isEqualTo("ok");
 		ActorSampleGroup german = group(answer, "DE");
 		assertThat(german.actors()).isEqualTo(1L);
-		assertThat(german.samples()).isEqualTo(3L);
-		assertThat(german.p50()).isCloseTo(20.0, within(1e-9));
+		assertThat(german.samples()).isEqualTo(6L);
+		assertThat(german.p50()).isCloseTo(30.0, within(1e-9));
 		assertThat(group(answer, "US").samples()).isEqualTo(1L);
 		ActorSampleGroup unknown = group(answer, null);
 		assertThat(unknown.actors()).isEqualTo(1L);
@@ -76,27 +73,28 @@ class ActorSampleTests extends ActorAnswerTestBase {
 	void regressionSampleKeepsTheLargestGroupsAndTheUnknownGroupWhenThereAreTooMany() {
 		long received = MONDAY_NOON.plusSeconds(60).toEpochMilli();
 		int groupCount = queryProperties.maxGroups() + 2;
-		List<ActorFixtures.FirstTouchRow> firstTouches = new ArrayList<>();
+		List<ActorFixtures.EventRow> joins = new ArrayList<>();
 		List<ActorFixtures.EventRow> heartbeats = new ArrayList<>();
 		for (int index = 0; index < groupCount; index++) {
 			String actor = "actor-" + index;
-			firstTouches.add(new ActorFixtures.FirstTouchRow(actor, true, "C" + index, MONDAY_NOON.toEpochMilli()));
+			joins.add(new ActorFixtures.EventRow(actor, MONDAY_NOON.toEpochMilli(), received,
+				"{\"join_host\":\"host" + index + ".example\"}"));
 			for (int sample = 0; sample <= index; sample++) {
 				heartbeats.add(new ActorFixtures.EventRow(actor, MONDAY_NOON.toEpochMilli(), received,
 					"{\"ping_ms\":" + (10 + sample) + "}"));
 			}
 		}
-		ActorFixtures.seedFirstTouches(client, projectId, KIND, "country", firstTouches);
+		ActorFixtures.insertEvents(client, projectId, KIND, "network.join", joins);
 		ActorFixtures.insertEvents(client, projectId, KIND, "player.heartbeat", heartbeats);
 		ActorFixtures.insertEvent(client, projectId, KIND, "player.heartbeat", "nobody-recorded",
 			MONDAY_NOON.toEpochMilli(), received, "{\"ping_ms\":50}");
 
-		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, RETENTION_DAYS, WATERMARK);
-		ActorSample answer = sample(projectId, "player.heartbeat", "ping_ms", "country").sample();
+		publish(projectId);
+		ActorSample answer = sample(projectId, "player.heartbeat", "ping_ms", "join_host").sample();
 
 		assertThat(answer.truncated()).isTrue();
 		assertThat(answer.groups()).hasSize(queryProperties.maxGroups() + 1);
-		assertThat(answer.groups().getFirst().value()).isEqualTo("C" + (groupCount - 1));
+		assertThat(answer.groups().getFirst().value()).isEqualTo("host" + (groupCount - 1) + ".example");
 		assertThat(answer.groups().getLast().value()).isNull();
 	}
 
@@ -126,6 +124,4 @@ class ActorSampleTests extends ActorAnswerTestBase {
 		QueryRequest request = mapper.readValue(json, QueryRequest.class);
 		return samples.query(project, projects.findById(project).orElseThrow(), request);
 	}
-
-
 }

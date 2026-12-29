@@ -40,6 +40,19 @@ public record ActorCoverageResponse(
 	@OptionalProperty @JsonProperty("censored_sessions") @Schema(description = "Sessions that began before the retained history, so their start is unknown and they are left out of the counts. Session metrics only.") Long censoredSessions) {
 
 	/**
+	 * Adds what a session answer reports about its sessions.
+	 *
+	 * @param estimated  closed sessions whose end is estimated
+	 * @param incomplete sessions still missing data
+	 * @param censored   sessions that began before the retained history
+	 * @return the coverage with the three counts
+	 */
+	public ActorCoverageResponse withSessions(long estimated, long incomplete, long censored) {
+		return new ActorCoverageResponse(this.historyFrom, this.receiptUntil, this.builtAt, this.settledThrough,
+			this.provisionalFrom, this.revision, this.status, this.gaps, estimated, incomplete, censored);
+	}
+
+	/**
 	 * A run of window days before the retained history.
 	 *
 	 * @param from the first missing day, inclusive

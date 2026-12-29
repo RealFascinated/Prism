@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cc.fascinated.prism.analytics.clickhouse.maintenance.ClickHouseMutations;
 import cc.fascinated.prism.analytics.clickhouse.maintenance.ProjectEventMaintenance;
+import cc.fascinated.prism.analytics.ingest.commit.IngestGroupWriter;
 import cc.fascinated.prism.analytics.ingest.service.KnownSeriesCache;
 import cc.fascinated.prism.common.persistence.AdvisoryLocks;
 import cc.fascinated.prism.support.ClickHouseTestDatabase;
@@ -38,6 +39,9 @@ class EventsRebuildTests extends IntegrationTestBase {
 
 	@Autowired
 	private EventsRebuildRepository repository;
+
+	@Autowired
+	private IngestGroupWriter ingestGroupWriter;
 
 	@Autowired
 	private PlatformTransactionManager transactionManager;
@@ -94,10 +98,10 @@ class EventsRebuildTests extends IntegrationTestBase {
 		assertThat(snapshot("events")).isEqualTo(expected);
 
 		long hourlyBefore = count("SELECT sum(event_count) AS total FROM events_hourly");
-		long actorDaysBefore = count("SELECT count() AS total FROM actor_day");
 		insertNewEvent();
+		insertNewEvent(); // as a group that is finished from the log after its rows were stored
 		assertThat(count("SELECT sum(event_count) AS total FROM events_hourly")).isEqualTo(hourlyBefore + 1);
-		assertThat(count("SELECT count() AS total FROM actor_day")).isEqualTo(actorDaysBefore + 1);
+		assertThat(count("SELECT count() AS total FROM events WHERE event_name = 'after'")).isEqualTo(1);
 	}
 
 	@Test
@@ -193,8 +197,8 @@ class EventsRebuildTests extends IntegrationTestBase {
 	}
 
 	private EventsRebuildService newService(AdvisoryLocks advisoryLocks) {
-		return new EventsRebuildService(client, new ClickHouseMutations(client), repository, advisoryLocks,
-			transactionManager, new EventsRebuildProperties(true, Duration.ofSeconds(1), Duration.ofMillis(200),
+		return new EventsRebuildService(client, new ClickHouseMutations(client), repository, ingestGroupWriter,
+			advisoryLocks, transactionManager, new EventsRebuildProperties(true, Duration.ofSeconds(1), Duration.ofMillis(200),
 				Duration.ofDays(1), Duration.ofMinutes(1), 2, 2_000_000_000L, 300, Duration.ofMinutes(5)), Clock.systemUTC());
 	}
 
@@ -206,8 +210,6 @@ class EventsRebuildTests extends IntegrationTestBase {
 	}
 
 	private void insertHistory() {
-		client.execute("INSERT INTO actor_activity_names (project_id, actor_kind, event_name, revision, active) VALUES ('"
-			+ projectId + "', 'generic', '', 1, 1)").join();
 		client.execute("INSERT INTO events (" + COLUMNS + ") SELECT '" + projectId + "', "
 			+ "['view', 'click', 'buy'][number % 3 + 1], now64(3) - toIntervalMinute(number * 3), "
 			+ "now64(3) - toIntervalMinute(number * 3), if(number % 5 = 0, NULL, toFloat64(number)), "
@@ -223,7 +225,8 @@ class EventsRebuildTests extends IntegrationTestBase {
 	}
 
 	private void insertNewEvent() {
-		client.execute("INSERT INTO events (" + COLUMNS + ") VALUES ('" + projectId + "', 'after', now64(3), now64(3), "
+		client.execute("INSERT INTO events (" + COLUMNS + ") SETTINGS insert_deduplication_token = 'group-1', "
+			+ "deduplicate_blocks_in_dependent_materialized_views = 1 VALUES ('" + projectId + "', 'after', now64(3), now64(3), "
 			+ "1, 'late', 'generic', 90, '{}')").join();
 	}
 

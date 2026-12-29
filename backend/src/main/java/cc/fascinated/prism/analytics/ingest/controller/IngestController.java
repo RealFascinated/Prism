@@ -1,15 +1,15 @@
 package cc.fascinated.prism.analytics.ingest.controller;
 
-import cc.fascinated.prism.common.exception.ApiException;
-import cc.fascinated.prism.common.web.ApiPaths;
-import cc.fascinated.prism.common.web.ip.ClientIpResolver;
-import cc.fascinated.prism.identity.apikey.model.ApiKeyKind;
-import cc.fascinated.prism.identity.apikey.model.ApiKeyPrincipal;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.ingest.dto.IngestBody;
 import cc.fascinated.prism.analytics.ingest.dto.IngestRequest;
 import cc.fascinated.prism.analytics.ingest.dto.IngestResponse;
 import cc.fascinated.prism.analytics.ingest.service.IngestService;
+import cc.fascinated.prism.common.exception.ApiException;
+import cc.fascinated.prism.common.web.ApiPaths;
+import cc.fascinated.prism.common.web.ip.ClientIpResolver;
+import cc.fascinated.prism.identity.apikey.model.ApiKeyKind;
+import cc.fascinated.prism.identity.apikey.model.ApiKeyPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -70,6 +70,7 @@ public class IngestController {
 			@ApiResponse(responseCode = "400"),
 			@ApiResponse(responseCode = "401"),
 			@ApiResponse(responseCode = "403"),
+			@ApiResponse(responseCode = "409"),
 			@ApiResponse(responseCode = "413"),
 			@ApiResponse(responseCode = "503")
 		})

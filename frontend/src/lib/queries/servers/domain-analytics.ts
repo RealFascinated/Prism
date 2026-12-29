@@ -3,7 +3,7 @@ import { queryOptions } from "@tanstack/react-query"
 import { formatValue } from "@/lib/format/formats"
 import type { TimeRange } from "@/lib/format/time-range"
 import {
-	fetchGameAnalytics,
+	loadGameAnalytics,
 	type GameAnalyticsRequest,
 	type GameAnalyticsResponse,
 } from "@/lib/queries/games/game-analytics"
@@ -178,13 +178,13 @@ function domainQuery(
 			range,
 			server: serverId ?? null,
 		}),
-		queryFn: ({ signal }) => {
+		queryFn: (context) => {
 			const scope = { instants: resolveAt(range, new Date()), serverId }
 			const request =
 				shape === "trend"
 					? domainTrendRequest(scope)
 					: domainRangeRequest(scope)
-			return fetchGameAnalytics(projectId, request, signal)
+			return loadGameAnalytics(projectId, request, context)
 		},
 	})
 }

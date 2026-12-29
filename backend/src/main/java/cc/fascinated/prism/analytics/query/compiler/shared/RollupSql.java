@@ -1,6 +1,6 @@
 package cc.fascinated.prism.analytics.query.compiler.shared;
 
-import java.time.Duration;
+import cc.fascinated.prism.common.time.UtcDays;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -20,7 +20,6 @@ import cc.fascinated.prism.analytics.query.compiler.shared.window.QueryWindow;
  */
 final class RollupSql {
 
-	private static final long HOUR_MILLIS = Duration.ofHours(1).toMillis();
 	private static final String ROLLUP_TIME_RANGE = "hour >= fromUnixTimestamp64Milli({rollupFrom:Int64}) AND hour < fromUnixTimestamp64Milli({rollupTo:Int64})";
 	private static final String HEAD_TIME_RANGE = "(timestamp >= fromUnixTimestamp64Milli({from:Int64}) AND timestamp < fromUnixTimestamp64Milli({rollupFrom:Int64}))";
 	private static final String TAIL_TIME_RANGE = "(timestamp >= fromUnixTimestamp64Milli({rollupTo:Int64}) AND timestamp < fromUnixTimestamp64Milli({to:Int64}))";
@@ -111,8 +110,8 @@ final class RollupSql {
 	 * @return the whole hours, or {@code null} when the range holds none
 	 */
 	static WholeHours wholeHours(long fromMillis, long toMillis, long completeFromMillis) {
-		long first = Math.max(Math.ceilDiv(fromMillis, HOUR_MILLIS) * HOUR_MILLIS, completeFromMillis);
-		long last = Math.floorDiv(toMillis, HOUR_MILLIS) * HOUR_MILLIS;
+		long first = Math.max(Math.ceilDiv(fromMillis, UtcDays.HOUR_MILLIS) * UtcDays.HOUR_MILLIS, completeFromMillis);
+		long last = Math.floorDiv(toMillis, UtcDays.HOUR_MILLIS) * UtcDays.HOUR_MILLIS;
 		return first < last ? new WholeHours(first, last) : null;
 	}
 

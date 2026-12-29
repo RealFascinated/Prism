@@ -11,7 +11,7 @@ import java.util.List;
  * A day 7 return ranking answer. Rows are null unless {@code status} is {@code ok}, so a ranking the data cannot give
  * yet never shows a partial order.
  *
- * @param status   {@code ok}, {@code building} while the kind's history is backfilling, or {@code partial} when no day is settled yet
+ * @param status   {@code ok}, {@code building} while the kind's history is being built, or {@code partial} when no day is settled yet
  * @param coverage the coverage of the snapshot the ranking was read from
  * @param rows     the acquisition groups, highest return rate first, at most the requested limit
  */

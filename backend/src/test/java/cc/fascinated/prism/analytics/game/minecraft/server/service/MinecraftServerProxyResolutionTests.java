@@ -22,9 +22,8 @@ class MinecraftServerProxyResolutionTests extends IntegrationTestBase {
 		UUID archivedProjectId = ProjectFixtures.seedProject(jdbcTemplate, 90, false);
 		UUID archivedServerId = MinecraftFixtures.insertServer(jdbcTemplate, archivedProjectId, "lobby", UUID.randomUUID(), "lobby", Instant.now());
 
-		assertThat(serverService.resolveProxyBackend(projectId, "lobby")).contains(serverId);
-		assertThat(serverService.resolveProxyBackend(projectId, "survival")).isEmpty();
-		assertThat(serverService.resolveProxyBackend(archivedProjectId, "lobby")).contains(archivedServerId);
+		assertThat(serverService.routedNames(projectId)).containsEntry("lobby", serverId);
+		assertThat(serverService.routedNames(archivedProjectId)).containsEntry("lobby", archivedServerId);
 	}
 
 	@Test
@@ -33,7 +32,7 @@ class MinecraftServerProxyResolutionTests extends IntegrationTestBase {
 		MinecraftFixtures.insertServer(jdbcTemplate, projectId, "lobby-a", UUID.randomUUID(), "lobby", null);
 		MinecraftFixtures.insertServer(jdbcTemplate, projectId, "lobby-b", UUID.randomUUID(), "lobby", null);
 
-		assertThat(serverService.resolveProxyBackend(projectId, "lobby")).isEmpty();
+		assertThat(serverService.routedNames(projectId)).isEmpty();
 	}
 
 	@Test
@@ -42,7 +41,7 @@ class MinecraftServerProxyResolutionTests extends IntegrationTestBase {
 		UUID otherProjectId = ProjectFixtures.seedProject(jdbcTemplate, 90, false);
 		UUID otherServerId = MinecraftFixtures.insertServer(jdbcTemplate, otherProjectId, "lobby", UUID.randomUUID(), "lobby", null);
 
-		assertThat(serverService.resolveProxyBackend(projectId, "lobby")).isEmpty();
-		assertThat(serverService.resolveProxyBackend(otherProjectId, "lobby")).contains(otherServerId);
+		assertThat(serverService.routedNames(projectId)).isEmpty();
+		assertThat(serverService.routedNames(otherProjectId)).containsEntry("lobby", otherServerId);
 	}
 }

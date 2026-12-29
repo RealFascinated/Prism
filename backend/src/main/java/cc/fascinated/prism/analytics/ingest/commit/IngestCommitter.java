@@ -1,17 +1,13 @@
 package cc.fascinated.prism.analytics.ingest.commit;
 
 import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseFailures;
-import cc.fascinated.prism.analytics.clickhouse.write.ClickHouseInserter;
-import cc.fascinated.prism.analytics.clickhouse.write.EncodedRows;
+import cc.fascinated.prism.analytics.ingest.commit.IngestGroupLog.StoredGroup;
 import cc.fascinated.prism.common.exception.ApiException;
-import cc.fascinated.prism.common.security.crypto.HashUtils;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.EnumMap;
-import java.util.HashMap;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
@@ -22,6 +18,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 /**
@@ -33,66 +30,79 @@ import org.springframework.stereotype.Component;
  * The queue is bounded in bytes. A request that cannot get room within the queue timeout is refused with 503
  * {@code server_busy}, so a ClickHouse slower than the load pushes back on clients instead of growing memory.
  * <p>
- * A failed insert fails only the requests with rows in it. Every request that did get its rows stored is recorded in the
- * {@link IngestLedger}, so a retry stores only what is missing; a retry that arrives while the first attempt is still
- * queued waits for it instead of storing the rows twice.
+ * A group is stored in the {@link IngestGroupLog} before it is written, so a crash at any point leaves it there and it is
+ * finished when a process starts again. That is why a request is answered as soon as its rows are stored; its group is
+ * closed after that, by a thread of its own. Every stored batch is recorded in the {@link IngestLedger}, so a retry
+ * stores nothing; a retry that arrives before the first attempt is closed shares its outcome, and one whose first
+ * attempt another process left unfinished is refused until it is finished.
  */
 @Component
 public class IngestCommitter implements SmartLifecycle {
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(IngestCommitter.class);
-	private static final int WRITE_ATTEMPTS = 2;
-	private static final String INGEST_UNAVAILABLE = "ingest_unavailable";
+	private static final Duration ABANDONED_CHECK = Duration.ofSeconds(5);
+	private static final long LONGEST_QUEUED_NANOS = Duration.ofSeconds(30).toNanos();
+	private static final int MOST_FAILED_GROUPS = 32;
 	private static final int POLL_MILLIS = 200;
 
 	private final IngestCommitProperties properties;
-	private final ClickHouseInserter inserter;
+	private final IngestGroupLog groupLog;
+	private final IngestGroupWriter groupWriter;
 	private final IngestLedger ledger;
 	private final LinkedBlockingQueue<Pending> queue = new LinkedBlockingQueue<>();
 	private final Semaphore queueRoom;
 	private final ReentrantLock collection = new ReentrantLock();
-	private final Map<BatchKey, CompletableFuture<Void>> inFlight = new ConcurrentHashMap<>();
+	private final Map<BatchKey, Attempt> inFlight = new ConcurrentHashMap<>();
+	private final LinkedBlockingQueue<Written> written = new LinkedBlockingQueue<>();
+	/** The groups that stay in the log because writing or closing them failed. While there are many, no more are added. */
+	private final Set<Long> failedGroups = ConcurrentHashMap.newKeySet();
 	private final List<Thread> committers = new ArrayList<>();
+	private Thread closer;
+	private Thread abandonedGroups;
 	private volatile boolean accepting;
 	private volatile boolean draining;
+	private volatile boolean committed;
 
-	public IngestCommitter(IngestCommitProperties properties, ClickHouseInserter inserter, IngestLedger ledger) {
+	public IngestCommitter(IngestCommitProperties properties, IngestGroupLog groupLog, IngestGroupWriter groupWriter,
+		IngestLedger ledger) {
 		this.properties = properties;
-		this.inserter = inserter;
+		this.groupLog = groupLog;
+		this.groupWriter = groupWriter;
 		this.ledger = ledger;
 		this.queueRoom = new Semaphore(properties.queueBytes());
 	}
 
 	/**
-	 * Stores the rows of a request and returns when they are stored. A retry of a batch stores only the tables the
-	 * earlier attempt did not reach.
+	 * Stores the events of a request and returns when they are stored. A retry of a stored batch stores nothing.
 	 *
-	 * @param batch the encoded rows, with at least one row
+	 * @param batch the encoded events
+	 * @throws ApiException 409 {@code batch_id_reused} when the batch ID was stored with other events
 	 * @throws ApiException 503 {@code ingest_unavailable} when ClickHouse cannot take the insert, 503
 	 *                      {@code server_busy} when the queue has no room in time or every ingest connection is in use
 	 */
 	public void commit(IngestBatch batch) {
-		if (batch.rows().isEmpty()) {
-			return;
-		}
 		while (true) {
-			CompletableFuture<Void> outcome = new CompletableFuture<>();
-			CompletableFuture<Void> earlier = inFlight.putIfAbsent(batch.key(), outcome);
+			Attempt attempt = new Attempt(batch.digest(), new CompletableFuture<>());
+			Attempt earlier = inFlight.putIfAbsent(batch.key(), attempt);
 			if (earlier == null) {
-				enqueue(batch, outcome);
-				await(outcome);
+				enqueue(batch, attempt);
+				await(attempt.outcome());
 				return;
 			}
 			try {
-				await(earlier);
-				return;
+				await(earlier.outcome());
 			} catch (ApiException failedAttempt) {
 				LOGGER.debug("The earlier attempt of the batch failed, trying again: {}", failedAttempt.getCode());
+				continue;
 			}
+			if (earlier.digest() != batch.digest()) {
+				throw batchIdReused();
+			}
+			return;
 		}
 	}
 
-	private void enqueue(IngestBatch batch, CompletableFuture<Void> outcome) {
+	private void enqueue(IngestBatch batch, Attempt attempt) {
 		int bytes = batch.bytes();
 		int permits = Math.min(Math.max(bytes, 1), properties.queueBytes());
 		boolean reserved = false;
@@ -101,14 +111,14 @@ public class IngestCommitter implements SmartLifecycle {
 				TimeUnit.MILLISECONDS);
 		} catch (InterruptedException exception) {
 			Thread.currentThread().interrupt();
-			inFlight.remove(batch.key(), outcome);
+			inFlight.remove(batch.key(), attempt);
 			throw ApiException.serverBusy(exception);
 		}
 		if (!reserved) {
-			inFlight.remove(batch.key(), outcome);
+			inFlight.remove(batch.key(), attempt);
 			throw ApiException.serverBusy(null);
 		}
-		queue.add(new Pending(batch, bytes, permits, System.nanoTime(), outcome));
+		queue.add(new Pending(batch, bytes, permits, System.nanoTime(), attempt));
 	}
 
 	private static void await(CompletableFuture<Void> outcome) {
@@ -125,13 +135,28 @@ public class IngestCommitter implements SmartLifecycle {
 		}
 	}
 
+	/**
+	 * @return the encoded bytes that may still join the queue
+	 */
+	int freeBytes() {
+		return queueRoom.availablePermits();
+	}
+
+	/**
+	 * Finishes what an earlier process left in the commit log, then accepts requests.
+	 */
 	@Override
 	public void start() {
 		draining = false;
+		committed = false;
+		failedGroups.addAll(groupLog.findUnfinished(0));
+		finishFailedGroups();
 		accepting = true;
 		for (int index = 0; index < properties.committers(); index++) {
 			committers.add(Thread.ofVirtual().name("ingest-committer-" + index).start(this::run));
 		}
+		closer = Thread.ofVirtual().name("ingest-closer").start(this::closeWritten);
+		abandonedGroups = Thread.ofVirtual().name("ingest-abandoned-groups").start(this::finishAbandonedRepeatedly);
 	}
 
 	/**
@@ -144,15 +169,22 @@ public class IngestCommitter implements SmartLifecycle {
 		accepting = false;
 		draining = true;
 		long deadline = System.nanoTime() + properties.drainTimeout().toNanos();
-		for (Thread committer : committers) {
-			try {
+		try {
+			for (Thread committer : committers) {
 				committer.join(Duration.ofNanos(Math.max(deadline - System.nanoTime(), 1)));
-			} catch (InterruptedException exception) {
-				Thread.currentThread().interrupt();
-				break;
 			}
+			committed = true;
+			if (closer != null) {
+				closer.join(Duration.ofNanos(Math.max(deadline - System.nanoTime(), 1)));
+			}
+		} catch (InterruptedException exception) {
+			Thread.currentThread().interrupt();
 		}
+		committed = true;
 		committers.clear();
+		if (abandonedGroups != null) {
+			abandonedGroups.interrupt();
+		}
 		Pending abandoned;
 		while ((abandoned = queue.poll()) != null) {
 			finish(abandoned, ApiException.serverBusy(null));
@@ -172,7 +204,7 @@ public class IngestCommitter implements SmartLifecycle {
 	private void run() {
 		while (true) {
 			try {
-				Group group;
+				List<Pending> group;
 				collection.lockInterruptibly();
 				try {
 					group = collect();
@@ -195,7 +227,7 @@ public class IngestCommitter implements SmartLifecycle {
 	 *
 	 * @return the group, or {@code null} when the committer should stop
 	 */
-	private Group collect() throws InterruptedException {
+	private List<Pending> collect() throws InterruptedException {
 		Pending first = queue.poll(POLL_MILLIS, TimeUnit.MILLISECONDS);
 		while (first == null) {
 			if (draining) {
@@ -205,12 +237,11 @@ public class IngestCommitter implements SmartLifecycle {
 		}
 		List<Pending> group = new ArrayList<>();
 		group.add(first);
-		Map<CommitTable, Integer> rows = new EnumMap<>(CommitTable.class);
-		int largestTable = add(first, rows);
+		int rows = first.batch().events().size();
 		long bytes = first.bytes();
 		long deadline = first.enqueuedNanos() + properties.linger().toNanos();
 		while (group.size() < properties.maxRequests() && bytes < properties.maxBytes()
-			&& largestTable < properties.maxRows()) {
+			&& rows < properties.maxRows()) {
 			long remaining = deadline - System.nanoTime();
 			Pending next = draining || remaining <= 0 ? queue.poll() : queue.poll(
 				Math.min(remaining, TimeUnit.MILLISECONDS.toNanos(POLL_MILLIS)), TimeUnit.NANOSECONDS);
@@ -222,180 +253,181 @@ public class IngestCommitter implements SmartLifecycle {
 			}
 			group.add(next);
 			bytes += next.bytes();
-			largestTable = Math.max(largestTable, add(next, rows));
+			rows += next.batch().events().size();
 		}
-		return new Group(group, rows);
+		return group;
 	}
 
-	private static int add(Pending pending, Map<CommitTable, Integer> rows) {
-		int largestTable = 0;
-		for (Map.Entry<CommitTable, EncodedRows> entry : pending.batch().rows().entrySet()) {
-			int total = rows.getOrDefault(entry.getKey(), 0) + entry.getValue().rows();
-			rows.put(entry.getKey(), total);
-			largestTable = Math.max(largestTable, total);
-		}
-		return largestTable;
-	}
-
-	private void commitGroup(Group group) {
+	private void commitGroup(List<Pending> group) {
 		try {
 			write(group);
 		} catch (RuntimeException exception) {
 			LOGGER.error("Ingest commit group failed unexpectedly", exception);
 			ApiException failure = ApiException.serverBusy(exception);
-			group.requests().forEach((pending) -> finish(pending, failure));
+			group.forEach((pending) -> finish(pending, failure));
 		}
 	}
 
 	/**
-	 * Writes a group. What each request has stored is tracked per table, so a failing table fails only the requests
-	 * with rows in it, and the ledger remembers what the others stored.
+	 * Answers the batches that are stored already and stores the rest. A request that has waited too long is refused, so
+	 * that a project can be emptied a fixed time after it stopped accepting requests.
 	 *
-	 * @param collected the requests and the tables they write
+	 * @param queued the requests of the group
 	 */
-	private void write(Group collected) {
-		List<Pending> group = collected.requests();
-		Map<BatchKey, Integer> alreadyStored;
+	private void write(List<Pending> queued) {
+		long now = System.nanoTime();
+		List<Pending> group = new ArrayList<>();
+		for (Pending pending : queued) {
+			if (now - pending.enqueuedNanos() > LONGEST_QUEUED_NANOS) {
+				finish(pending, ApiException.serverBusy(null));
+			} else {
+				group.add(pending);
+			}
+		}
+		List<BatchKey> keys = group.stream().map((pending) -> pending.batch().key()).toList();
+		Set<BatchKey> unfinished;
+		Map<BatchKey, Long> stored;
 		try {
-			alreadyStored = ledger.lookup(group.stream().map((pending) -> pending.batch().key()).toList());
+			unfinished = groupLog.findOpen(keys);
+			stored = ledger.lookup(keys);
 		} catch (ApiException failure) {
 			group.forEach((pending) -> finish(pending, failure));
 			return;
 		}
-		Map<Pending, Progress> progress = new IdentityHashMap<>();
+		List<Pending> missing = new ArrayList<>();
 		for (Pending pending : group) {
-			progress.put(pending, new Progress(alreadyStored.getOrDefault(pending.batch().key(), 0)));
-		}
-		for (CommitTable table : collected.rows().keySet()) {
-			writeTable(table, group, progress);
-		}
-		recordLedger(group, progress, alreadyStored);
-		for (Pending pending : group) {
-			finish(pending, progress.get(pending).failure());
-		}
-	}
-
-	private void writeTable(CommitTable table, List<Pending> group, Map<Pending, Progress> progress) {
-		List<Pending> members = new ArrayList<>();
-		for (Pending pending : group) {
-			if (pending.batch().rows().containsKey(table) && progress.get(pending).needs(table)) {
-				members.add(pending);
+			Long digest = stored.get(pending.batch().key());
+			if (digest != null) {
+				finish(pending, digest == 0 || digest == pending.batch().digest() ? null : batchIdReused());
+			} else if (unfinished.contains(pending.batch().key())) {
+				finish(pending, ClickHouseFailures.ingestUnavailable(LOGGER, "The batch is part of an unfinished group", null));
+			} else {
+				missing.add(pending);
 			}
 		}
-		if (!members.isEmpty()) {
-			writeMembers(table, members, progress);
+		if (!missing.isEmpty()) {
+			store(missing);
 		}
 	}
 
 	/**
-	 * Writes the rows of the members as one insert. When ClickHouse refuses the data of a merged insert, the members are
-	 * written in two halves, again and again, until the refused request is alone and fails by itself: one request with
-	 * a row ClickHouse cannot store never fails the requests that happened to share its window.
+	 * Stores requests as one group. When ClickHouse refuses the data of the group, the requests are stored as two smaller
+	 * groups, again and again, until the refused request is alone and fails by itself: one request with a row
+	 * ClickHouse cannot store never fails the requests that happened to share its window.
 	 */
-	private void writeMembers(CommitTable table, List<Pending> members, Map<Pending, Progress> progress) {
-		List<EncodedRows> chunks = new ArrayList<>();
-		StringBuilder tokenSource = new StringBuilder(table.tableName());
-		for (Pending member : members) {
-			chunks.add(member.batch().rows().get(table));
-			tokenSource.append(':').append(member.batch().key().high()).append('.').append(member.batch().key().low());
-		}
-		try {
-			insert(table, chunks, HashUtils.sha256Hex(tokenSource.toString()));
-			members.forEach((member) -> progress.get(member).markStored(table));
-		} catch (ApiException failure) {
-			if (members.size() > 1 && ClickHouseFailures.isRejectedData(failure)) {
-				int middle = members.size() / 2;
-				writeMembers(table, members.subList(0, middle), progress);
-				writeMembers(table, members.subList(middle, members.size()), progress);
-				return;
-			}
-			members.forEach((member) -> progress.get(member).fail(failure));
-		}
-	}
-
-	private void insert(CommitTable table, List<EncodedRows> chunks, String token) {
-		for (int attempt = 1; ; attempt++) {
-			try {
-				inserter.insertGroup(table.tableName(), table.format(), table.columns(), chunks, token);
-				return;
-			} catch (ApiException failure) {
-				if (attempt == WRITE_ATTEMPTS || !INGEST_UNAVAILABLE.equals(failure.getCode())
-					|| ClickHouseFailures.isRejectedData(failure)) {
-					throw failure;
-				}
-				LOGGER.warn("Insert into {} failed, trying once more", table.tableName());
-			}
-		}
-	}
-
-	/**
-	 * Records what the group stored. A failure here does not fail the requests whose rows are stored: the rows are safe
-	 * and a retry would at worst store them again, which is better than telling the client they were lost.
-	 */
-	private void recordLedger(List<Pending> group, Map<Pending, Progress> progress, Map<BatchKey, Integer> alreadyStored) {
-		Map<BatchKey, Integer> gained = new HashMap<>();
-		for (Pending pending : group) {
-			int newBits = progress.get(pending).stored() & ~alreadyStored.getOrDefault(pending.batch().key(), 0);
-			if (newBits != 0) {
-				gained.put(pending.batch().key(), newBits);
-			}
-		}
-		if (gained.isEmpty()) {
+	private void store(List<Pending> members) {
+		if (failedGroups.size() >= MOST_FAILED_GROUPS) {
+			ApiException failure = ClickHouseFailures.ingestUnavailable(LOGGER, "Too many groups wait to be written", null);
+			members.forEach((member) -> finish(member, failure));
 			return;
 		}
-		for (int attempt = 1; attempt <= WRITE_ATTEMPTS; attempt++) {
-			try {
-				ledger.record(gained);
+		List<IngestBatch> batches = members.stream().map(Pending::batch).toList();
+		StoredGroup group = groupLog.open(batches);
+		try {
+			groupWriter.write(group);
+		} catch (ApiException failure) {
+			boolean rejected = ClickHouseFailures.isRejectedData(failure);
+			if (rejected) {
+				groupLog.close(List.of(group.id()));
+			}
+			if (rejected && members.size() > 1) {
+				int middle = members.size() / 2;
+				store(members.subList(0, middle));
+				store(members.subList(middle, members.size()));
 				return;
-			} catch (ApiException failure) {
-				LOGGER.warn("Recording {} stored ingest batches failed (attempt {})", gained.size(), attempt);
+			}
+			if (!rejected) {
+				failedGroups.add(group.id());
+			}
+			members.forEach((member) -> finish(member, failure));
+			return;
+		}
+		members.forEach((member) -> member.attempt().outcome().complete(null));
+		written.add(new Written(group, members));
+	}
+
+	/**
+	 * Closes the groups the committers have written, all that wait at once, so that no committer waits for it.
+	 */
+	private void closeWritten() {
+		while (true) {
+			Written first;
+			try {
+				first = written.poll(POLL_MILLIS, TimeUnit.MILLISECONDS);
+			} catch (InterruptedException exception) {
+				return;
+			}
+			if (first != null) {
+				List<Written> groups = new ArrayList<>(List.of(first));
+				written.drainTo(groups);
+				close(groups.stream().map(Written::group).toList());
+				groups.forEach((group) -> group.members().forEach((member) -> finish(member, null)));
+			} else if (committed) {
+				return;
 			}
 		}
 	}
 
+	private void close(List<StoredGroup> groups) {
+		try {
+			groupWriter.close(groups);
+		} catch (RuntimeException exception) {
+			List<Long> ids = groups.stream().map(StoredGroup::id).toList();
+			LOGGER.warn("Ingest groups {} are stored but could not be closed, they are finished later", ids, exception);
+			failedGroups.addAll(ids); // before their requests make room for others
+		}
+	}
+
+	private static ApiException batchIdReused() {
+		return new ApiException(HttpStatus.CONFLICT, "batch_id_reused",
+			"This batch_id was already used for different events. Use a new batch_id for new data.");
+	}
+
+	private void finishFailedGroups() {
+		try {
+			for (Long group : failedGroups) {
+				groupWriter.finish(group);
+				failedGroups.remove(group);
+			}
+			groupWriter.finishAbandoned();
+		} catch (RuntimeException exception) {
+			LOGGER.warn("Unfinished ingest groups could not be written yet", exception);
+		}
+	}
+
+	private void finishAbandonedRepeatedly() {
+		while (!draining) {
+			try {
+				Thread.sleep(ABANDONED_CHECK);
+			} catch (InterruptedException exception) {
+				return;
+			}
+			finishFailedGroups();
+		}
+	}
+
+	/**
+	 * Answers a request and frees its room, once however often it is called: when a group fails part of the way, some of
+	 * its requests have been answered already.
+	 */
 	private void finish(Pending pending, ApiException failure) {
-		inFlight.remove(pending.batch().key(), pending.outcome());
+		if (!inFlight.remove(pending.batch().key(), pending.attempt())) {
+			return;
+		}
 		queueRoom.release(pending.permits());
 		if (failure == null) {
-			pending.outcome().complete(null);
+			pending.attempt().outcome().complete(null);
 		} else {
-			pending.outcome().completeExceptionally(failure);
+			pending.attempt().outcome().completeExceptionally(failure);
 		}
 	}
 
-	private record Group(List<Pending> requests, Map<CommitTable, Integer> rows) {
+	private record Attempt(long digest, CompletableFuture<Void> outcome) {
 	}
 
-	private record Pending(IngestBatch batch, int bytes, int permits, long enqueuedNanos, CompletableFuture<Void> outcome) {
+	private record Written(StoredGroup group, List<Pending> members) {
 	}
 
-	private static final class Progress {
-
-		private int stored;
-		private ApiException failure;
-
-		private Progress(int stored) {
-			this.stored = stored;
-		}
-
-		private synchronized boolean needs(CommitTable table) {
-			return (stored & table.bit()) == 0;
-		}
-
-		private synchronized void markStored(CommitTable table) {
-			stored |= table.bit();
-		}
-
-		private synchronized void fail(ApiException exception) {
-			failure = exception;
-		}
-
-		private synchronized int stored() {
-			return stored;
-		}
-
-		private synchronized ApiException failure() {
-			return failure;
-		}
+	private record Pending(IngestBatch batch, int bytes, int permits, long enqueuedNanos, Attempt attempt) {
 	}
 }

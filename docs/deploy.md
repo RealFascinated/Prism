@@ -13,10 +13,26 @@ Prism is two services behind one hostname (`https://prism.fascinated.cc`): the w
 | Dockerfile location | `/Dockerfile` |
 | Port exposed | `8080` |
 | Health check | built into the image: `GET /actuator/health/liveness` on port 8080 |
+| Maximum memory limit (Resource Limits) | `2g`, **required** |
 
 The image is a multi-stage build (Temurin 25 JDK builds with `./gradlew bootJar -x test`, Temurin 25 JRE runs the layered jar). Tests and the `openapi.json` staleness check are not part of the image build; run `./gradlew build` in CI.
 
-The image sets only JVM mechanics: `-XX:MaxRAMPercentage=75` and `-Djava.io.tmpdir=/tmp/prism`. All application configuration comes from environment variables. Do not set `SPRING_PROFILES_ACTIVE=dev`: the `dev` profile carries local development defaults and must never run in production.
+The image sets only JVM mechanics in `JAVA_TOOL_OPTIONS`: the heap may use 60 % of the container memory and is given back when the backend is idle, objects have compact headers, and temporary files go to `/tmp/prism`. All application configuration comes from environment variables. Do not set `SPRING_PROFILES_ACTIVE=dev`: the `dev` profile carries local development defaults and must never run in production.
+
+### Memory
+
+The API service needs a memory limit. Coolify's default is `0`, which means none: the JVM then sizes its heap by the memory of the whole machine (on a virtual host, that of the physical machine below it), which caps nothing and lets the kernel stop ClickHouse or Postgres instead.
+
+Set `2g`. The heap then gets 1.2 GB, and the rest is for the JVM itself (450 to 550 MB: code, threads, network buffers). Measured with 8 CPUs under that limit: 1.8 GB at most while a project of 180 million events and 45 million sessions was rebuilt, events arrived at 150,000 a second and dashboards were open. Do not go below `2g`. With more, everything still works the same; it only collects garbage less often.
+
+| Name | Default | Description |
+| --- | --- | --- |
+| `PRISM_ACTOR_BUILD_REBUILD_MEMORY` | `512MB` | About how much of the heap a rebuild of sessions and profiles takes, whatever the project holds. Less makes rebuilds of large projects slower |
+| `JDK_JAVA_OPTIONS` | empty | JVM options that win over those of the image, for example `-XX:MaxRAMPercentage=70` |
+
+A rebuild also writes a temporary file to `/tmp/prism`, 1.6 GB for the project above, and deletes it when it is done. Keep that much disk free, and do not put the directory on a small tmpfs, which counts towards the memory limit.
+
+The limit covers the API only. ClickHouse and Postgres need their own memory on the same host.
 
 ### Environment variables
 

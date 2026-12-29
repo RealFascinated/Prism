@@ -4,15 +4,12 @@ import static cc.fascinated.prism.support.Problems.assertApiError;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
-import cc.fascinated.prism.analytics.query.dto.activity.ActivityGridCell;
-import cc.fascinated.prism.analytics.query.dto.actor.ActorDistribution;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import cc.fascinated.prism.analytics.query.dto.QueryResponse;
+import cc.fascinated.prism.analytics.query.dto.activity.ActivityGridCell;
+import cc.fascinated.prism.analytics.query.dto.actor.ActorDistribution;
 import cc.fascinated.prism.support.ActorFixtures;
-import cc.fascinated.prism.support.ActorKindFixtures;
-import cc.fascinated.prism.support.SessionFixtures;
 import java.time.Instant;
-import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,7 +20,6 @@ import org.junit.jupiter.api.Test;
  */
 class ActorDistributionTests extends ActorAnswerTestBase {
 
-	private static final String KIND = "player";
 	private static final int RETENTION_DAYS = 90;
 	private static final Instant HISTORY = Instant.parse("2026-10-01T00:00:00Z");
 	private static final Instant MONDAY_NOON = Instant.parse("2026-10-05T12:00:00Z");
@@ -36,18 +32,17 @@ class ActorDistributionTests extends ActorAnswerTestBase {
 
 	@BeforeEach
 	void createDistributionService() {
-		distributions = new ActorDistributionService(actorKinds, packs, runner, queryProperties, coverage(),
-			(resolvedProject, resolvedServer) -> Optional.empty());
-		projectId = ActorKindFixtures.seedKindProject(jdbcTemplate, mapper, packs, activityNames, KIND,
-			RETENTION_DAYS, HISTORY, WATERMARK);
+		distributions = new ActorDistributionService(actorKinds, runner, presenceReader, countReader, queryProperties,
+			coverage());
+		projectId = seedKind(RETENTION_DAYS, HISTORY);
 	}
 
 	@Test
 	void earlyDropoffCountsOnlyFirstSessionsShorterThanTenMinutes() {
-		publishFirstSession(projectId, "just-under", MONDAY_NOON, TEN_MINUTES_MILLIS - 1);
-		publishFirstSession(projectId, "exactly-ten", MONDAY_NOON, TEN_MINUTES_MILLIS);
-		publishFirstSession(projectId, "long", MONDAY_NOON, 1_800_000L);
-		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, RETENTION_DAYS, WATERMARK);
+		ActorFixtures.insertVisit(client, projectId, KIND, "just-under", MONDAY_NOON.toEpochMilli(), TEN_MINUTES_MILLIS - 1);
+		ActorFixtures.insertVisit(client, projectId, KIND, "exactly-ten", MONDAY_NOON.toEpochMilli(), TEN_MINUTES_MILLIS);
+		ActorFixtures.insertVisit(client, projectId, KIND, "long", MONDAY_NOON.toEpochMilli(), 1_800_000L);
+		publish(projectId);
 
 		ActorDistribution answer = distribution(projectId, "early_dropoff", WINDOW_FROM, WINDOW_TO);
 
@@ -59,8 +54,9 @@ class ActorDistributionTests extends ActorAnswerTestBase {
 
 	@Test
 	void regressionZeroLengthFirstSessionIsNotItsOwnSecondSession() {
-		publishFirstSession(projectId, "blip", MONDAY_NOON, 0L);
-		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, RETENTION_DAYS, WATERMARK);
+		long joinedAt = MONDAY_NOON.toEpochMilli();
+		ActorFixtures.insertEvent(client, projectId, KIND, "network.join", "blip", joinedAt, joinedAt, "{}");
+		publish(projectId);
 
 		ActorDistribution answer = distribution(projectId, "second_session_gap_ms", WINDOW_FROM, WINDOW_TO);
 
@@ -71,10 +67,10 @@ class ActorDistributionTests extends ActorAnswerTestBase {
 
 	@Test
 	void firstSessionsAtTheWindowEdgesFollowTheHalfOpenWindow() {
-		publishFirstSession(projectId, "inside", MONDAY_NOON, 1_800_000L);
-		publishFirstSession(projectId, "at-start", Instant.parse(WINDOW_FROM), 1_800_000L);
-		publishFirstSession(projectId, "at-end", Instant.parse(WINDOW_TO), 1_800_000L);
-		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, RETENTION_DAYS, WATERMARK);
+		ActorFixtures.insertVisit(client, projectId, KIND, "inside", MONDAY_NOON.toEpochMilli(), 1_800_000L);
+		ActorFixtures.insertVisit(client, projectId, KIND, "at-start", Instant.parse(WINDOW_FROM).toEpochMilli(), 1_800_000L);
+		ActorFixtures.insertVisit(client, projectId, KIND, "at-end", Instant.parse(WINDOW_TO).toEpochMilli(), 1_800_000L);
+		publish(projectId);
 
 		ActorDistribution answer = distribution(projectId, "first_session_ms_buckets", WINDOW_FROM, WINDOW_TO);
 
@@ -84,9 +80,9 @@ class ActorDistributionTests extends ActorAnswerTestBase {
 
 	@Test
 	void activityGridCountsTheActorsActiveInEachWeekdayHour() {
-		publishFirstSession(projectId, "actor-one", MONDAY_NOON, 3_600_000L);
-		publishFirstSession(projectId, "actor-two", MONDAY_NOON, 3_600_000L);
-		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, RETENTION_DAYS, WATERMARK);
+		ActorFixtures.insertVisit(client, projectId, KIND, "actor-one", MONDAY_NOON.toEpochMilli(), 3_600_000L);
+		ActorFixtures.insertVisit(client, projectId, KIND, "actor-two", MONDAY_NOON.toEpochMilli(), 3_600_000L);
+		publish(projectId);
 
 		ActorDistribution answer = distribution(projectId, "activity_grid", WINDOW_FROM, WINDOW_TO);
 
@@ -99,14 +95,13 @@ class ActorDistributionTests extends ActorAnswerTestBase {
 
 	@Test
 	void anotherProjectsSessionsDoNotChangeTheDistribution() {
-		publishFirstSession(projectId, "inside", MONDAY_NOON, TEN_MINUTES_MILLIS - 1);
-		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, RETENTION_DAYS, WATERMARK);
+		ActorFixtures.insertVisit(client, projectId, KIND, "inside", MONDAY_NOON.toEpochMilli(), TEN_MINUTES_MILLIS - 1);
+		publish(projectId);
 		ActorDistribution before = distribution(projectId, "early_dropoff", WINDOW_FROM, WINDOW_TO);
 
-		UUID otherProject = ActorKindFixtures.seedKindProject(jdbcTemplate, mapper, packs, activityNames, KIND,
-			RETENTION_DAYS, HISTORY, WATERMARK);
-		publishFirstSession(otherProject, "other", MONDAY_NOON, TEN_MINUTES_MILLIS - 1);
-		ActorKindFixtures.backfillActivityMonths(backfill, otherProject, KIND, RETENTION_DAYS, WATERMARK);
+		UUID otherProject = seedKind(RETENTION_DAYS, HISTORY);
+		ActorFixtures.insertVisit(client, otherProject, KIND, "other", MONDAY_NOON.toEpochMilli(), TEN_MINUTES_MILLIS - 1);
+		publish(otherProject);
 
 		ActorDistribution after = distribution(projectId, "early_dropoff", WINDOW_FROM, WINDOW_TO);
 		assertThat(after.eligible()).isEqualTo(before.eligible()).isEqualTo(1L);
@@ -126,10 +121,9 @@ class ActorDistributionTests extends ActorAnswerTestBase {
 		insertVote(projectId, "three-days", "2026-10-01T09:00:00Z");
 		insertVote(projectId, "three-days", "2026-10-02T09:00:00Z");
 		insertVote(projectId, "three-days", "2026-10-09T09:00:00Z");
-		UUID otherProject = ActorKindFixtures.seedKindProject(jdbcTemplate, mapper, packs, activityNames, KIND,
-			RETENTION_DAYS, HISTORY, WATERMARK);
+		UUID otherProject = seedKind(RETENTION_DAYS, HISTORY);
 		insertVote(otherProject, "once", "2026-10-06T09:00:00Z");
-		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, RETENTION_DAYS, WATERMARK);
+		publish(projectId);
 
 		ActorDistribution answer = eventDistribution(projectId, "event_count_per_actor_buckets", "player.vote");
 
@@ -145,7 +139,7 @@ class ActorDistributionTests extends ActorAnswerTestBase {
 		insertVote(projectId, "broken-streak", "2026-10-05T09:00:00Z");
 		insertVote(projectId, "single-gap", "2026-10-01T09:00:00Z");
 		insertVote(projectId, "single-gap", "2026-10-03T09:00:00Z");
-		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, RETENTION_DAYS, WATERMARK);
+		publish(projectId);
 
 		ActorDistribution answer = eventDistribution(projectId, "event_streak_days_buckets", "player.vote");
 
@@ -183,15 +177,4 @@ class ActorDistributionTests extends ActorAnswerTestBase {
 		QueryRequest request = mapper.readValue(json, QueryRequest.class);
 		return distributions.query(project, projects.findById(project).orElseThrow(), request);
 	}
-
-
-	/**
-	 * Stores the actor's first session as published at revision 1, starting at the given instant and closed after the
-	 * given length.
-	 */
-	private void publishFirstSession(UUID project, String actorId, Instant start, long lengthMillis) {
-		SessionFixtures.publishQuitSession(client, project, KIND, actorId, start.toEpochMilli(), lengthMillis,
-			WATERMARK.toEpochMilli());
-	}
-
 }

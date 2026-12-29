@@ -5,6 +5,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -50,10 +52,6 @@ public class ActorKindRow {
 	@Column(name = "built_at")
 	private Instant builtAt;
 
-	/** When the build last attempted the kind, published or not; {@code null} before the first attempt. */
-	@Column(name = "last_attempted_at")
-	private Instant lastAttemptedAt;
-
 	@Column(name = "history_from")
 	private Instant historyFrom;
 
@@ -63,24 +61,46 @@ public class ActorKindRow {
 	@Column(nullable = false)
 	private boolean fenced;
 
-	/** The revision readers pin; advanced by the publish transaction, never by a rebuild. */
+	/** The newest revision readers may read. */
 	@Column(name = "published_revision", nullable = false)
 	private long publishedRevision;
 
-	@Column(name = "activity_install_pending", nullable = false)
-	private boolean activityInstallPending;
+	/** The replay everything stored of the kind came from; 0 until the first one completes. */
+	@Column(nullable = false)
+	private long build;
 
-	/** Whether the open actor set has been filled from the stored sessions for kinds built before it was tracked. */
-	@Column(name = "open_actors_initialized", nullable = false)
-	private boolean openActorsInitialized;
+	/** The documents readers start from. */
+	@Column(nullable = false)
+	private long generation;
 
-	/**
-	 * The rules revision the published sessions were built from. Staging an edit bumps {@code revision} and it stays
-	 * unpublished until the publication applies it, so only a waiting edit puts the published rules one revision behind.
-	 *
-	 * @return the rules revision readers pin for first-touch reads
-	 */
-	public long publishedRulesRevision() {
-		return pendingRules == null ? revision : revision - 1;
-	}
+	/** The changes since those documents were made, oldest first. */
+	@JdbcTypeCode(SqlTypes.ARRAY)
+	@Column(name = "recent_generations", nullable = false, columnDefinition = "bigint[]")
+	private List<Long> recentGenerations;
+
+	/** The oldest revision that can still be read. */
+	@Column(name = "readable_from", nullable = false)
+	private long readableFrom;
+
+	/** The oldest day that is kept; null until the kind is built. */
+	@Column(name = "floor_day")
+	private LocalDate floorDay;
+
+	/** The last ingest group the published revision includes. */
+	@Column(name = "ingest_cursor", nullable = false)
+	private long ingestCursor;
+
+	@JdbcTypeCode(SqlTypes.ARRAY)
+	@Column(name = "voided_revisions", nullable = false, columnDefinition = "bigint[]")
+	private List<Long> voidedRevisions;
+
+	/** The names that were routed to partitions when the kind was built. */
+	@JdbcTypeCode(SqlTypes.ARRAY)
+	@Column(name = "routed_names", nullable = false, columnDefinition = "text[]")
+	private List<String> routedNames;
+
+	/** The partition of each routed name. */
+	@JdbcTypeCode(SqlTypes.ARRAY)
+	@Column(name = "routed_partitions", nullable = false, columnDefinition = "text[]")
+	private List<String> routedPartitions;
 }

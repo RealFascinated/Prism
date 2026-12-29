@@ -14,22 +14,37 @@ import java.util.UUID;
  */
 public final class EventWriter {
 
-	private static final int ESTIMATED_ROW_BYTES = 192;
+	/** The columns of a row, in the order they are encoded. */
+	public static final List<String> COLUMNS = List.of("ingest_group", "project_id", "event_name", "timestamp",
+		"received_at", "value", "actor_id", "actor_kind", "retention_days", "properties", "top_level_property_count");
+
+	private static final int ESTIMATED_ROW_BYTES = 320;
+
+	/** The bytes ClickHouse's binary type encoding names the types of property values with. */
+	private static final int TYPE_INT64 = 0x0A;
+	private static final int TYPE_FLOAT64 = 0x0E;
+	private static final int TYPE_STRING = 0x15;
+	private static final int TYPE_BOOL = 0x2D;
 
 	/**
 	 * Encodes the rows straight into one buffer, without a per-row object, map or string, so the cost per event stays
-	 * proportional to its size. Properties go out as JSON text, which ClickHouse reads into its {@code JSON} column.
+	 * proportional to its size. Each property goes out with its type, which costs ClickHouse half of what parsing JSON
+	 * text does and keeps a string exactly as sent: in JSON text ClickHouse turns one that looks like a date into a date.
 	 *
 	 * @param projectId     the tenant
 	 * @param retentionDays the project's retention, written to every row
 	 * @param receivedAt    server receive time, written to every row
 	 * @param events        validated events, never empty
-	 * @return the encoded rows
+	 * @return the encoded rows, whose ingest group is stamped when they join one
 	 */
-	public static EncodedRows encode(UUID projectId, int retentionDays, Instant receivedAt, List<ValidatedEvent> events) {
+	public static EncodedEvents encode(UUID projectId, int retentionDays, Instant receivedAt, List<ValidatedEvent> events) {
 		RowBinaryBuffer rows = new RowBinaryBuffer(events.size() * ESTIMATED_ROW_BYTES);
 		long receivedMillis = receivedAt.toEpochMilli();
+		int[] groupOffsets = new int[events.size()];
+		int row = 0;
 		for (ValidatedEvent event : events) {
+			groupOffsets[row++] = rows.length();
+			rows.writeInt64(0);
 			rows.writeUuid(projectId);
 			rows.writeString(event.eventName());
 			rows.writeInt64(event.timestamp().toEpochMilli());
@@ -44,83 +59,34 @@ public final class EventWriter {
 			rows.writeString(event.actorKind());
 			rows.writeUInt16(retentionDays);
 			writeProperties(rows, event.properties());
+			rows.writeInt32(event.properties().size());
 		}
-		return new EncodedRows(rows.bytes(), rows.length(), events.size());
+		return new EncodedEvents(new EncodedRows(rows.bytes(), rows.length(), events.size()), groupOffsets);
 	}
 
 	private static void writeProperties(RowBinaryBuffer rows, Map<String, Object> properties) {
-		if (properties.isEmpty()) {
-			rows.writeByte(2);
-			rows.writeByte('{');
-			rows.writeByte('}');
-			return;
-		}
-		int start = rows.beginLengthPrefixed();
-		rows.writeByte('{');
-		boolean first = true;
+		rows.writeArraySize(properties.size());
 		for (Map.Entry<String, Object> property : properties.entrySet()) {
-			if (!first) {
-				rows.writeByte(',');
-			}
-			first = false;
-			writeJsonString(rows, property.getKey());
-			rows.writeByte(':');
-			writeJsonValue(rows, property.getValue());
+			rows.writeString(property.getKey());
+			writeTyped(rows, property.getValue());
 		}
-		rows.writeByte('}');
-		rows.endLengthPrefixed(start);
 	}
 
-	private static void writeJsonValue(RowBinaryBuffer rows, Object value) {
+	private static void writeTyped(RowBinaryBuffer rows, Object value) {
 		if (value instanceof String text) {
-			writeJsonString(rows, text);
+			rows.writeByte(TYPE_STRING);
+			rows.writeString(text);
 		} else if (value instanceof Boolean flag) {
-			rows.writeAscii(flag ? "true" : "false");
+			rows.writeByte(TYPE_BOOL);
+			rows.writeByte(flag ? 1 : 0);
 		} else if (value instanceof Double || value instanceof Float) {
-			rows.writeAscii(Double.toString(((Number) value).doubleValue()));
+			rows.writeByte(TYPE_FLOAT64);
+			rows.writeFloat64(((Number) value).doubleValue());
 		} else if (value instanceof Number number) {
-			rows.writeDecimal(number.longValue());
+			rows.writeByte(TYPE_INT64);
+			rows.writeInt64(number.longValue());
 		} else {
 			throw new IllegalArgumentException("Unsupported property value type: " + value.getClass().getName());
-		}
-	}
-
-	/**
-	 * Writes a JSON string. An unpaired surrogate is written as a JSON unicode escape, as a JSON generator does, because
-	 * JSON text can carry it where UTF-8 cannot.
-	 */
-	private static void writeJsonString(RowBinaryBuffer rows, String text) {
-		rows.writeByte('"');
-		int size = text.length();
-		int plainStart = 0;
-		for (int index = 0; index < size; index++) {
-			char character = text.charAt(index);
-			boolean pairedSurrogate = Character.isHighSurrogate(character) && index + 1 < size
-				&& Character.isLowSurrogate(text.charAt(index + 1));
-			if (character >= 0x20 && character != '"' && character != '\\' && !Character.isSurrogate(character)) {
-				continue;
-			}
-			if (pairedSurrogate) {
-				index++;
-				continue;
-			}
-			rows.writeUtf8(text, plainStart, index);
-			writeEscape(rows, character);
-			plainStart = index + 1;
-		}
-		rows.writeUtf8(text, plainStart, size);
-		rows.writeByte('"');
-	}
-
-	private static void writeEscape(RowBinaryBuffer rows, char character) {
-		switch (character) {
-			case '"' -> rows.writeAscii("\\\"");
-			case '\\' -> rows.writeAscii("\\\\");
-			default -> {
-				rows.writeAscii("\\u");
-				String hex = Integer.toHexString(character);
-				rows.writeAscii("0000".substring(hex.length()) + hex);
-			}
 		}
 	}
 }

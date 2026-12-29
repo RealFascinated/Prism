@@ -1,59 +1,52 @@
 package cc.fascinated.prism.analytics.ingest.service;
 
-import cc.fascinated.prism.identity.apikey.model.ApiKeyPrincipal;
-import cc.fascinated.prism.identity.apikey.service.ApiKeyAuthenticator;
-import cc.fascinated.prism.identity.apikey.service.ApiKeyGenerator;
-import cc.fascinated.prism.common.exception.ApiException;
-import cc.fascinated.prism.common.web.BearerTokens;
-import cc.fascinated.prism.common.time.Rfc3339;
-import cc.fascinated.prism.analytics.clickhouse.rebuild.EventsRebuildGate;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
 import cc.fascinated.prism.analytics.actor.service.ActorRulesValidator;
 import cc.fascinated.prism.analytics.actor.service.ActorTraitService;
 import cc.fascinated.prism.analytics.actor.service.maintenance.ActorMaintenance;
-import cc.fascinated.prism.analytics.ingest.clickhouse.EventWriter;
+import cc.fascinated.prism.analytics.clickhouse.rebuild.EventsRebuildGate;
+import cc.fascinated.prism.analytics.ingest.clickhouse.MetricWriter;
+import cc.fascinated.prism.analytics.ingest.commit.BatchDigest;
 import cc.fascinated.prism.analytics.ingest.commit.BatchKey;
-import cc.fascinated.prism.analytics.ingest.commit.CommitTable;
 import cc.fascinated.prism.analytics.ingest.commit.IngestBatch;
 import cc.fascinated.prism.analytics.ingest.commit.IngestCommitter;
-import cc.fascinated.prism.analytics.ingest.clickhouse.MetricWriter;
 import cc.fascinated.prism.analytics.ingest.config.IngestProperties;
 import cc.fascinated.prism.analytics.ingest.dto.IngestBody;
 import cc.fascinated.prism.analytics.ingest.dto.IngestResponse;
 import cc.fascinated.prism.analytics.ingest.dto.RejectedMetric;
 import cc.fascinated.prism.analytics.ingest.model.ResolvedMetrics;
 import cc.fascinated.prism.analytics.ingest.parse.IngestBatchParser;
-import cc.fascinated.prism.analytics.ingest.parse.ParsedBatch;
 import cc.fascinated.prism.analytics.ingest.parse.ParsedBatch.Shape;
-import cc.fascinated.prism.analytics.ingest.validation.actor.ActorBatchContext;
-import cc.fascinated.prism.analytics.ingest.validation.ManagedKeyCheck;
+import cc.fascinated.prism.analytics.ingest.parse.ParsedBatch;
 import cc.fascinated.prism.analytics.ingest.validation.EventValidator;
-import cc.fascinated.prism.analytics.ingest.validation.metric.MetricValidationResult;
-import cc.fascinated.prism.analytics.ingest.validation.actor.PackFieldSets;
-import cc.fascinated.prism.analytics.ingest.validation.metric.MetricValidator;
+import cc.fascinated.prism.analytics.ingest.validation.ManagedKeyCheck;
 import cc.fascinated.prism.analytics.ingest.validation.ValidatedEvent;
-import cc.fascinated.prism.analytics.ingest.validation.metric.ValidatedMetric;
 import cc.fascinated.prism.analytics.ingest.validation.ValidationResult;
-import cc.fascinated.prism.analytics.pack.model.ProjectPack;
-import cc.fascinated.prism.analytics.pack.model.ProjectPack.EventDescriptor;
-import cc.fascinated.prism.analytics.pack.model.ProjectPack.ManagedKey;
-import cc.fascinated.prism.analytics.pack.service.PackRegistry;
+import cc.fascinated.prism.analytics.ingest.validation.actor.ActorBatchContext;
+import cc.fascinated.prism.analytics.ingest.validation.actor.IngestCatalogue;
+import cc.fascinated.prism.analytics.ingest.validation.actor.IngestCatalogues;
+import cc.fascinated.prism.analytics.ingest.validation.metric.MetricValidationResult;
+import cc.fascinated.prism.analytics.ingest.validation.metric.MetricValidator;
+import cc.fascinated.prism.analytics.ingest.validation.metric.ValidatedMetric;
 import cc.fascinated.prism.analytics.usage.service.UsageCounters;
+import cc.fascinated.prism.common.exception.ApiException;
+import cc.fascinated.prism.common.time.Rfc3339;
+import cc.fascinated.prism.common.web.BearerTokens;
+import cc.fascinated.prism.identity.apikey.model.ApiKeyPrincipal;
+import cc.fascinated.prism.identity.apikey.service.ApiKeyAuthenticator;
+import cc.fascinated.prism.identity.apikey.service.ApiKeyGenerator;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -81,25 +74,22 @@ public class IngestService {
 	private final ActorTraitService actorTraitService;
 	private final ActorMaintenance actorMaintenance;
 	private final EventsRebuildGate eventsRebuildGate;
-	private final PackRegistry packRegistry;
+	private final IngestCatalogues catalogues;
 	private final IngestCommitter committer;
 	private final MetricValidator metricValidator;
 	private final MetricSeriesResolver metricSeriesResolver;
-	private final ManagedKeyRegistries managedKeyRegistries;
 	private final MetricWriter metricWriter;
 	private final IngestProperties properties;
 	private final UsageCounters usageCounters;
 	private final IngestMetrics ingestMetrics;
 	private final Clock clock;
 
-	public IngestService(JsonMapper jsonMapper, IngestBatchParser batchParser, ApiKeyAuthenticator authenticator, EventValidator eventValidator,
-		ActorKindService actorKindService, ActorTraitService actorTraitService, ActorMaintenance actorMaintenance,
-		EventsRebuildGate eventsRebuildGate,
-		PackRegistry packRegistry,
+	public IngestService(JsonMapper jsonMapper, IngestBatchParser batchParser, ApiKeyAuthenticator authenticator,
+		EventValidator eventValidator, ActorKindService actorKindService, ActorTraitService actorTraitService,
+		ActorMaintenance actorMaintenance, EventsRebuildGate eventsRebuildGate, IngestCatalogues catalogues,
 		IngestCommitter committer, MetricValidator metricValidator, MetricSeriesResolver metricSeriesResolver,
-		MetricWriter metricWriter, IngestProperties properties,
-		UsageCounters usageCounters, IngestMetrics ingestMetrics, ManagedKeyRegistries managedKeyRegistries, Clock clock) {
-		this.managedKeyRegistries = managedKeyRegistries;
+		MetricWriter metricWriter, IngestProperties properties, UsageCounters usageCounters, IngestMetrics ingestMetrics,
+		Clock clock) {
 		this.jsonMapper = jsonMapper;
 		this.batchParser = batchParser;
 		this.authenticator = authenticator;
@@ -108,7 +98,7 @@ public class IngestService {
 		this.actorTraitService = actorTraitService;
 		this.actorMaintenance = actorMaintenance;
 		this.eventsRebuildGate = eventsRebuildGate;
-		this.packRegistry = packRegistry;
+		this.catalogues = catalogues;
 		this.committer = committer;
 		this.metricValidator = metricValidator;
 		this.metricSeriesResolver = metricSeriesResolver;
@@ -206,32 +196,33 @@ public class IngestService {
 
 		Duration skew = Duration.between(sentAt, receivedAt);
 		BatchKey batchKey = BatchKey.of(principal.projectId(), batchId);
+		IngestCatalogue catalogue = catalogues.require(principal.projectType());
 		ValidationResult result = batch.eventsShape() == Shape.ABSENT
 			? new ValidationResult(List.of(), List.of())
 			: eventValidator.validate(batch.events(), receivedAt, skew,
-				actorBatch(principal, rulesByKind, browserAddress));
-		Map<Boolean, List<ValidatedEvent>> eventsByTrait = result.accepted().stream()
-			.collect(Collectors.partitioningBy(event -> ActorRulesValidator.RESERVED_TRAITS_EVENT.equals(event.eventName())));
-		List<ValidatedEvent> otherEvents = eventsByTrait.get(false);
-		IngestBatch commitBatch = IngestBatch.of(batchKey);
-		if (!otherEvents.isEmpty()) {
-			commitBatch.with(CommitTable.EVENTS, EventWriter.encode(principal.projectId(), principal.retentionDays(),
-				receivedAt, otherEvents));
+				new ActorBatchContext(principal.kind(), rulesByKind, catalogue, browserAddress, principal.projectId()));
+		List<ValidatedEvent> traitEvents = new ArrayList<>();
+		List<ValidatedEvent> storedEvents = new ArrayList<>(result.accepted().size());
+		for (ValidatedEvent event : result.accepted()) {
+			boolean traits = ActorRulesValidator.RESERVED_TRAITS_EVENT.equals(event.eventName());
+			(traits ? traitEvents : storedEvents).add(event);
 		}
-		actorTraitService.upsertLatest(principal.projectId(), rulesByKind, eventsByTrait.get(true));
+		IngestBatch commitBatch = storedEvents.isEmpty() ? null : IngestBatch.of(batchKey, BatchDigest.of(batch.events()),
+			principal.projectId(), principal.retentionDays(), receivedAt, storedEvents);
+		actorTraitService.upsertLatest(principal.projectId(), rulesByKind, traitEvents);
 		if (!hasMetrics) {
-			committer.commit(commitBatch);
+			commit(commitBatch);
 			usageCounters.recordEvents(principal.projectId(), result.accepted().size(), result.rejected().size());
 			ingestMetrics.recordEvents(result.accepted().size(), result.rejected());
 			return new IngestResponse(result.accepted().size(), result.rejected(), 0, 0, List.of());
 		}
 
-		Map<String, ManagedKeyRegistry> managedKeys = managedKeysOf(packRegistry.require(principal.projectType()));
+		Map<String, ManagedKeyRegistry> managedKeys = catalogue.managedKeys();
 		MetricValidationResult metricResult = ManagedKeyCheck.withoutUnregisteredMetrics(principal.projectId(),
 			managedKeys, metricValidator.validate(batch.metrics(), receivedAt, skew));
 		ResolvedMetrics resolved = metricSeriesResolver.resolve(principal.projectId(), metricResult.accepted(),
 			managedKeys.keySet());
-		committer.commit(commitBatch);
+		commit(commitBatch);
 		if (!resolved.points().isEmpty()) {
 			metricWriter.write(principal.projectId(), receivedAt, resolved, batchKey);
 		}
@@ -246,52 +237,10 @@ public class IngestService {
 			resolved.overflowed(), rejectedMetrics);
 	}
 
-	/**
-	 * Resolves what the batch's events need from the project: the published rules of the actor kinds they name and the
-	 * event catalogue of the project's pack.
-	 *
-	 * @param principal      the authenticated key, which carries the project and its type
-	 * @param rulesByKind    the published rules of the kinds the batch names
-	 * @param browserAddress the browser address the request carried, or empty
-	 * @return the batch context for the event validator
-	 */
-	private ActorBatchContext actorBatch(ApiKeyPrincipal principal, Map<String, ActorRules> rulesByKind,
-		Optional<String> browserAddress) {
-		ProjectPack pack = packRegistry.require(principal.projectType());
-		Map<String, EventDescriptor> eventsByName = pack.events().stream()
-			.collect(Collectors.toMap(EventDescriptor::name, Function.identity()));
-		return new ActorBatchContext(principal.kind(), rulesByKind, eventsByName, pack.propertySchemas(), browserAddress,
-			principal.projectId(), managedKeysOf(pack), managedKeyOwnersOf(pack), new PackFieldSets(eventsByName));
-	}
-
-	/**
-	 * Resolves the registry of each managed key a pack declares, so the batch can check the values against them.
-	 *
-	 * @param pack the project's pack
-	 * @return the registry of each managed key, keyed by key
-	 */
-	private Map<String, ManagedKeyRegistry> managedKeysOf(ProjectPack pack) {
-		Map<String, ManagedKeyRegistry> managedKeys = new LinkedHashMap<>();
-		for (ManagedKey managed : pack.managedKeys()) {
-			managedKeys.put(managed.key(), managedKeyRegistries.require(managed.registry()));
+	private void commit(IngestBatch batch) {
+		if (batch != null) {
+			committer.commit(batch);
 		}
-		return managedKeys;
-	}
-
-	/**
-	 * Resolves the event property that must name the owner of each managed key that declares one.
-	 *
-	 * @param pack the project's pack
-	 * @return the owner property of each owned managed key, keyed by key
-	 */
-	private static Map<String, String> managedKeyOwnersOf(ProjectPack pack) {
-		Map<String, String> owners = new LinkedHashMap<>();
-		for (ManagedKey managed : pack.managedKeys()) {
-			if (managed.owner() != null) {
-				owners.put(managed.key(), managed.owner());
-			}
-		}
-		return owners;
 	}
 
 	/**
@@ -316,12 +265,8 @@ public class IngestService {
 		actorMaintenance.requireOpen(projectId);
 		Instant receivedAt = clock.instant();
 		BatchKey batchKey = BatchKey.of(projectId, batchToken);
-		IngestBatch commitBatch = IngestBatch.of(batchKey);
-		if (!events.isEmpty()) {
-			commitBatch.with(CommitTable.EVENTS, EventWriter.encode(projectId, retentionDays, receivedAt, events));
-		}
 		ResolvedMetrics resolved = metricSeriesResolver.resolve(projectId, metrics, Set.of());
-		committer.commit(commitBatch);
+		commit(events.isEmpty() ? null : IngestBatch.of(batchKey, 1, projectId, retentionDays, receivedAt, events));
 		if (!resolved.points().isEmpty()) {
 			metricWriter.write(projectId, receivedAt, resolved, batchKey);
 		}

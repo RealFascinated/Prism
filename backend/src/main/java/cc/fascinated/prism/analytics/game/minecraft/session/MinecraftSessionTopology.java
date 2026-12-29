@@ -1,23 +1,22 @@
 package cc.fascinated.prism.analytics.game.minecraft.session;
 
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
-import cc.fascinated.prism.analytics.actor.service.session.topology.ActorScopeSessionTopology;
 import cc.fascinated.prism.analytics.actor.service.maintenance.PartitionResolver;
-import cc.fascinated.prism.analytics.actor.service.session.SessionInterval;
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.CloseReason;
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.PartitionSegment;
 import cc.fascinated.prism.analytics.actor.service.session.SessionInterval.Scope;
+import cc.fascinated.prism.analytics.actor.service.session.SessionInterval;
 import cc.fascinated.prism.analytics.actor.service.session.replay.SessionReplay;
+import cc.fascinated.prism.analytics.actor.service.session.topology.ActorScopeSessionTopology;
 import cc.fascinated.prism.analytics.actor.service.session.topology.SessionTopology;
-import cc.fascinated.prism.common.time.TimeRanges;
 import cc.fascinated.prism.common.time.TimeRanges.Range;
+import cc.fascinated.prism.common.time.TimeRanges;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import org.springframework.stereotype.Component;
 
@@ -61,6 +60,17 @@ public class MinecraftSessionTopology implements SessionTopology {
 	}
 
 	@Override
+	public boolean storesEveryTrack() {
+		return true;
+	}
+
+	@Override
+	public SessionTopology forOneKind() {
+		Map<UUID, Map<String, UUID>> known = new ConcurrentHashMap<>();
+		return new MinecraftSessionTopology((projectId) -> known.computeIfAbsent(projectId, partitionResolver::routedNames));
+	}
+
+	@Override
 	public List<SessionInterval> build(UUID projectId, ActorRules rules, List<SessionReplay.Result> results) {
 		ActorRules.Stream proxyStream = onlyStream(rules, true);
 		ActorRules.Stream backendStream = onlyStream(rules, false);
@@ -69,13 +79,12 @@ public class MinecraftSessionTopology implements SessionTopology {
 		List<Range> proxyConnected = normalizeRanges(proxySessions, SessionInterval::connectedRanges);
 		List<Range> backendActive = normalizeRanges(backendVisits, SessionInterval::activeRanges);
 		Map<String, List<Range>> backendByPartition = connectedByPartition(backendVisits);
-		Map<String, UUID> resolvedPartitions = partitionResolver.resolvePartitions(projectId,
-			segmentPartitionNames(proxySessions));
 
 		List<SessionInterval> sessions = new ArrayList<>(networkSessions(projectId, rules, proxyStream, backendStream,
 			proxySessions, backendVisits, proxyConnected, backendActive));
 		sessions.addAll(backendVisits);
-		sessions.addAll(proxyVisits(proxyStream, proxySessions, backendByPartition, resolvedPartitions));
+		sessions.addAll(proxyVisits(proxyStream, proxySessions, backendByPartition,
+			partitionResolver.routedNames(projectId)));
 		return SessionInterval.longestPerKey(sessions);
 	}
 
@@ -98,7 +107,7 @@ public class MinecraftSessionTopology implements SessionTopology {
 			}
 		}
 		SessionReplay.Result candidateResult = new SessionReplay.Result(null, candidates,
-			new SessionReplay.Counts(0, 0, 0, 0, 0));
+			SessionReplay.Counts.NONE, List.of());
 		return new ActorScopeSessionTopology().build(projectId, rules, List.of(candidateResult));
 	}
 
@@ -110,7 +119,7 @@ public class MinecraftSessionTopology implements SessionTopology {
 	 * @param proxyStream the stream that moves partitions
 	 * @param proxySessions the proxy's network sessions of the actor
 	 * @param backendByPartition the backend visits' connected ranges per registered partition key
-	 * @param resolvedPartitions the unambiguous server ID of each proxy backend name mentioned by the actor
+	 * @param resolvedPartitions the server ID of each unambiguous proxy backend name
 	 * @return the proxy visits, one per segment that has connected time
 	 */
 	private List<SessionInterval> proxyVisits(ActorRules.Stream proxyStream, List<SessionInterval> proxySessions,
@@ -182,18 +191,6 @@ public class MinecraftSessionTopology implements SessionTopology {
 			normalized.put(entry.getKey(), TimeRanges.normalize(entry.getValue()));
 		}
 		return normalized;
-	}
-
-	private static Set<String> segmentPartitionNames(List<SessionInterval> proxySessions) {
-		Set<String> names = new HashSet<>();
-		for (SessionInterval session : proxySessions) {
-			for (PartitionSegment segment : session.partitionSegments()) {
-				if (!segment.partitionKey().isEmpty()) {
-					names.add(segment.partitionKey());
-				}
-			}
-		}
-		return names;
 	}
 
 	private static SessionInterval candidate(ActorRules.Stream stream, String partitionKey, SessionInterval source,

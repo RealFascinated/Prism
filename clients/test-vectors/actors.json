@@ -834,7 +834,7 @@
 						"endAt": 1767227399000,
 						"spanMs": 1799000,
 						"closed": true,
-						"reason": "idle"
+						"reason": "gap"
 					}
 				]
 			}
@@ -874,7 +874,7 @@
 						"endAt": 1767227400000,
 						"spanMs": 0,
 						"closed": true,
-						"reason": "idle"
+						"reason": "gap"
 					}
 				]
 			}

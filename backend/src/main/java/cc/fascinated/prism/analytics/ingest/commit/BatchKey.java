@@ -37,6 +37,25 @@ public record BatchKey(long high, long low) {
 	}
 
 	/**
+	 * Reads a key back from the 128-bit value Postgres stores it as.
+	 *
+	 * @param value the value
+	 * @return the key
+	 */
+	public static BatchKey of(UUID value) {
+		return new BatchKey(value.getMostSignificantBits(), value.getLeastSignificantBits());
+	}
+
+	/**
+	 * The key as the 128-bit value Postgres stores.
+	 *
+	 * @return the value
+	 */
+	public UUID toUuid() {
+		return new UUID(high, low);
+	}
+
+	/**
 	 * The key as the unsigned 128-bit integer ClickHouse stores it as.
 	 *
 	 * @return the number

@@ -7,7 +7,6 @@ import cc.fascinated.prism.analytics.clickhouse.config.ClickHouseMetrics;
 import cc.fascinated.prism.common.exception.ApiException;
 import cc.fascinated.prism.support.TestProperties;
 import com.clickhouse.client.api.Client;
-import com.clickhouse.data.ClickHouseFormat;
 import com.sun.net.httpserver.HttpServer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
@@ -52,12 +51,12 @@ class ClickHouseInserterTests {
 			.setConnectionRequestTimeout(300, ChronoUnit.MILLIS).build()) {
 			ClickHouseInserter inserter = new ClickHouseInserter(client, new ClickHouseMetrics(new SimpleMeterRegistry()),
 				TestProperties.clickHouse("http://unused", "default", "", "default", 1, 1, Duration.ofMillis(300), ""));
-			List<EncodedRows> rows = List.of(new EncodedRows("{\"a\":1}\n".getBytes(), 8, 1));
+			EncodedRows rows = new EncodedRows(new byte[] {1}, 1, 1);
 
-			assertThatThrownBy(() -> inserter.insertGroup("t", ClickHouseFormat.JSONEachRow, List.of(), rows, ""))
+			assertThatThrownBy(() -> inserter.insertGroup("t", List.of("a"), rows, ""))
 				.isInstanceOf(ApiException.class);
 			timedOut.countDown();
-			inserter.insertGroup("t", ClickHouseFormat.JSONEachRow, List.of(), rows, "");
+			inserter.insertGroup("t", List.of("a"), rows, "");
 
 			assertThat(requests.get()).isEqualTo(2);
 		} finally {

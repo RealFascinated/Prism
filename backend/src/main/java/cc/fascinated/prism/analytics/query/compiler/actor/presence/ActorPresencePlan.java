@@ -1,5 +1,6 @@
 package cc.fascinated.prism.analytics.query.compiler.actor.presence;
 
+import cc.fascinated.prism.analytics.query.compiler.actor.source.ActorPlace;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -12,8 +13,6 @@ import java.util.UUID;
  * @param kind                 the actor kind
  * @param measure              the measure answered
  * @param qualifyingNames      the event names that make an actor active, across every stream of the kind
- * @param firstActivityNames   the pack's first-activity event names, which entries are counted from
- * @param partitionKey         the property key that splits the kind's sessions, or {@code null} when the kind has none
  * @param partitionValue       the one partition selected, or {@code null} for the network
  * @param byServer             whether a series is returned per partition instead of one for the selection
  * @param from                 the requested range start, inclusive, exact to the millisecond
@@ -27,9 +26,15 @@ import java.util.UUID;
  * @param retentionDays        the project's retention in days
  */
 public record ActorPresencePlan(UUID projectId, String kind, PresenceMeasure measure, List<String> qualifyingNames,
-	List<String> firstActivityNames, String partitionKey, String partitionValue, boolean byServer, Instant from,
-	Instant to, long bucketFromMillis, long bucketWidthMillis, int bucketCount, String acquisitionDimension,
-	boolean windowMembership, int limit, int retentionDays) {
+	String partitionValue, boolean byServer, Instant from, Instant to, long bucketFromMillis, long bucketWidthMillis,
+	int bucketCount, String acquisitionDimension, boolean windowMembership, int limit, int retentionDays) {
+
+	/**
+	 * @return where the plan looks for actors
+	 */
+	public ActorPlace place() {
+		return ActorPlace.of(this.partitionValue, List.of());
+	}
 
 	/**
 	 * @return whether the query reads one scope's partition rows rather than the network's actor rows

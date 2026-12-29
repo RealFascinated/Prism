@@ -20,7 +20,9 @@ public final class ClickHouseQuerySettings {
 	/**
 	 * Builds the settings that cap one read's time, memory and rows read. {@code wait_end_of_query} makes ClickHouse
 	 * report a limit hit as an error status and not as a response cut off halfway, and the response comes back as
-	 * {@code RowBinaryWithNamesAndTypes}, the binary format the readers decode without a text parse.
+	 * {@code RowBinaryWithNamesAndTypes}, the binary format the readers decode without a text parse. ClickHouse does not
+	 * look for comparisons that follow from others: the statements state every one that helps, and the search is a
+	 * measurable part of planning a small read.
 	 *
 	 * @param maxExecutionTime ClickHouse {@code max_execution_time}, in whole seconds and at least one
 	 * @param maxMemoryUsage   ClickHouse {@code max_memory_usage} in bytes
@@ -34,6 +36,7 @@ public final class ClickHouseQuerySettings {
 			.serverSetting("max_memory_usage", Long.toString(maxMemoryUsage))
 			.serverSetting("max_rows_to_read", Long.toString(maxRowsToRead))
 			.serverSetting("wait_end_of_query", "1")
+			.serverSetting("optimize_and_compare_chain", "0")
 			.serverSetting("log_comment", QUERY_LOG_COMMENT);
 	}
 

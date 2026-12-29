@@ -43,9 +43,9 @@ public class ActorProfileController {
 		return actorProfileService.searchPlayers(currentUser.id(), projectId, query);
 	}
 
-	@Operation(summary = "Get an actor's profile", description = "The latest trait snapshot of the actor, with the actor's session activity")
+	@Operation(summary = "Get an actor's profile", description = "The actor's latest traits and its session activity")
 	@SessionRequired
-	@ApiResponse(responseCode = "200", description = "The traits of the snapshot")
+	@ApiResponse(responseCode = "200")
 	@ApiResponse(responseCode = "400")
 	@ApiResponse(responseCode = "404")
 	@ApiResponse(responseCode = "503")

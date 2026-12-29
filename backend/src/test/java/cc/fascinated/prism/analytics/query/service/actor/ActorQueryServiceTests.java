@@ -4,15 +4,11 @@ import static cc.fascinated.prism.support.Problems.assertApiError;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
-import cc.fascinated.prism.analytics.actor.service.maintenance.FirstTouchMaintenance;
-import cc.fascinated.prism.analytics.actor.service.session.SessionPublisher;
-import cc.fascinated.prism.analytics.metadata.service.SegmentService;
 import cc.fascinated.prism.analytics.query.dto.QueryColumn;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import cc.fascinated.prism.analytics.query.dto.QueryResponse;
 import cc.fascinated.prism.analytics.query.dto.QuerySeries;
 import cc.fascinated.prism.support.ActorFixtures;
-import cc.fascinated.prism.support.ActorKindFixtures;
 import cc.fascinated.prism.support.ProjectFixtures;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -25,41 +21,29 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.node.ObjectNode;
 
 class ActorQueryServiceTests extends ActorAnswerTestBase {
 
-	private static final String KIND = "player";
 	private static final int RETENTION_DAYS = 30;
 	private static final Instant HISTORY = Instant.parse("2026-12-02T00:00:00Z");
 	private static final Instant ACTIVITY = Instant.parse("2026-12-05T12:00:00Z");
 	private static final String WINDOW = "\"from\":\"2026-12-05T00:00:00Z\",\"to\":\"2026-12-06T00:00:00Z\"";
-
-	@Autowired
-	private FirstTouchMaintenance firstTouchMaintenance;
-
-	@Autowired
-	private SessionPublisher publisher;
-
-	@Autowired
-	private SegmentService segments;
 
 	private ActorQueryService queries;
 	private UUID projectId;
 
 	@BeforeEach
 	void seedPublishedKind() {
-		queries = new ActorQueryService(actorKinds, coverage(), packs, runner, queryProperties,
+		queries = new ActorQueryService(actorKinds, coverage(), packs, runner, presenceReader, countReader, queryProperties,
 			projects, (resolvedProject, resolvedServer) -> Optional.empty(), segments);
-		projectId = ActorKindFixtures.seedKindProject(jdbcTemplate, mapper, packs, activityNames, KIND,
-			RETENTION_DAYS, HISTORY, WATERMARK);
-		ActorKindFixtures.backfillActivityMonths(backfill, projectId, KIND, RETENTION_DAYS, WATERMARK);
+		projectId = seedKind(RETENTION_DAYS, HISTORY);
 	}
 
 	@Test
-	void regressionFencedKindWithCompletedBackfillWithholdsActorCounts() {
+	void regressionFencedKindWithholdsActorCounts() {
 		insertActivity("actor-one", "player.join", "{}");
+		publish(projectId);
 		String request = """
 			{"aggregation":"dau","interval":"1d","from":"2026-12-05T00:00:00Z","to":"2026-12-06T00:00:00Z"}
 			""";
@@ -73,6 +57,8 @@ class ActorQueryServiceTests extends ActorAnswerTestBase {
 
 	@Test
 	void regressionLifecycleDaysBeforeRetainedHistoryStayNull() {
+		publish(projectId);
+
 		QueryResponse response = query("""
 			{"aggregation":"connected_ms","interval":"1d","from":"2026-12-01T00:00:00Z","to":"2026-12-03T00:00:00Z"}
 			""");
@@ -99,7 +85,7 @@ class ActorQueryServiceTests extends ActorAnswerTestBase {
 	void regressionAcquisitionValueAllHasADistinctSeriesIdentity() {
 		insertEntrant("actor-one", "all");
 		insertEntrant("actor-two", "second.example");
-		firstTouchMaintenance.install(projectId);
+		publish(projectId);
 
 		QueryResponse response = groupedCohorts();
 
@@ -110,6 +96,8 @@ class ActorQueryServiceTests extends ActorAnswerTestBase {
 
 	@Test
 	void regressionFutureCohortWindowKeepsItsColumnsWithoutReportingABuild() {
+		publish(projectId);
+
 		QueryResponse response = query("""
 			{"aggregation":"cohort_size","horizon_days":[1],"acquisition_dimension":"join_host",
 			"from":"2026-12-11T00:00:00Z","to":"2026-12-12T00:00:00Z"}
@@ -123,23 +111,6 @@ class ActorQueryServiceTests extends ActorAnswerTestBase {
 	}
 
 	@Test
-	void regressionOrdinarySessionPublicationKeepsTheRulesRevisionFirstTouch() {
-		insertEntrant("actor-one", "first.example");
-		firstTouchMaintenance.install(projectId);
-		assertThat(groupedCohorts().series()).anyMatch(ActorQueryServiceTests::hasFirstTouchGroup);
-
-		SessionPublisher.PublicationResult publication = publisher.publish(projectId, KIND, WATERMARK.plusSeconds(900), 1L);
-
-		assertThat(publication.outcome()).isEqualTo(SessionPublisher.PublicationResult.Outcome.PUBLISHED);
-		assertThat(publication.publishedRevision()).isEqualTo(2);
-		assertThat(groupedCohorts().series()).anyMatch(ActorQueryServiceTests::hasFirstTouchGroup);
-	}
-
-	private static boolean hasFirstTouchGroup(QuerySeries series) {
-		return "first.example".equals(series.group().get("join_host"));
-	}
-
-	@Test
 	void observedMetricsGiveTheWindowsFirstAndLastActiveTimesAndNullOnAQuietDay() {
 		Instant earlierBeforeWindow = Instant.parse("2026-12-03T08:00:00Z");
 		Instant lastInWindow = Instant.parse("2026-12-05T15:00:00Z");
@@ -147,6 +118,7 @@ class ActorQueryServiceTests extends ActorAnswerTestBase {
 		insertAt(projectId, "actor-one", "player.join", lastInWindow, "{}");
 		insertAt(projectId, "actor-one", "player.join", Instant.parse("2026-12-06T01:00:00Z"), "{}");
 		insertAt(projectId, "actor-two", "player.join", Instant.parse("2026-12-05T09:00:00Z"), "{}");
+		publish(projectId);
 		String metrics = "\"metrics\":[{\"key\":\"first\",\"aggregation\":\"first_seen\"},"
 			+ "{\"key\":\"last\",\"aggregation\":\"last_seen\"}],";
 
@@ -171,6 +143,7 @@ class ActorQueryServiceTests extends ActorAnswerTestBase {
 		insertAt(projectId, "actor-c", "player.death", ACTIVITY.plusSeconds(1), "{\"kind\":\"slow\"}");
 		insertAt(projectId, "actor-d", "player.join", ACTIVITY, "{}");
 		insertAt(projectId, "actor-d", "player.death", Instant.parse("2026-12-04T12:00:00Z"), "{\"kind\":\"slow\"}");
+		publish(projectId);
 		UUID segmentId = saveSegment(projectId, predicateJson);
 
 		QueryResponse response = query("{\"aggregation\":\"dau\",\"interval\":\"1d\",\"segment\":\"" + segmentId + "\","

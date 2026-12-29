@@ -24,12 +24,12 @@ public class ProjectEventMaintenance {
 	 * kept its previous table, so they are looked up before each use.
 	 */
 	private static final List<String> PROJECT_TABLES = List.of("events", "events_hourly", "events_received_minute",
-		"actor_day", "actor_day_backfill_progress", "actor_receipts", "actor_sessions", "actor_touch_bindings",
-		"actor_first_touch", "actor_activity_names", "metric_series", "metric_samples", "metric_buckets",
-		"metric_samples_5m", "metric_buckets_5m", "metric_samples_1h", "metric_buckets_1h", "metric_samples_1d",
-		"metric_buckets_1d", "events_v2", "events_old");
-	private static final List<String> RETENTION_TABLES = List.of("events", "events_hourly", "events_received_minute",
-		"actor_day", "actor_sessions", "actor_first_touch");
+		"actor_history", "actor_recent", "actor_touch_bindings", "actor_first_touch", "metric_series", "metric_samples",
+		"metric_buckets", "metric_samples_5m", "metric_buckets_5m", "metric_samples_1h", "metric_buckets_1h",
+		"metric_samples_1d", "metric_buckets_1d", "events_v2", "events_old");
+	private static final List<RetainedTable> RETAINED_TABLES = List.of(new RetainedTable("events", "timestamp"),
+		new RetainedTable("events_hourly", "hour"), new RetainedTable("events_received_minute", "received_minute"),
+		new RetainedTable("actor_first_touch", "first_at"));
 
 	private final Client client;
 	private final ClickHouseMutations mutations;
@@ -109,18 +109,13 @@ public class ProjectEventMaintenance {
 	public void removeExpired(UUID projectId, int retentionDays, long nowMillis) {
 		Map<String, Object> parameters = Map.of("projectId", projectId.toString(), "retentionDays", retentionDays,
 			"nowMillis", nowMillis);
-		rebuildGate.runMutation(() -> mutations.run("ALTER TABLE events DELETE WHERE project_id = {projectId:UUID} "
-			+ "AND timestamp < fromUnixTimestamp64Milli({nowMillis:Int64}) - toIntervalDay(least(retention_days, "
-			+ "{retentionDays:UInt16}))", parameters));
-		mutations.run("ALTER TABLE events_hourly DELETE WHERE project_id = {projectId:UUID} "
-			+ "AND hour < fromUnixTimestamp64Milli({nowMillis:Int64}) - toIntervalDay(least(retention_days, "
-			+ "{retentionDays:UInt16}))", parameters);
-		mutations.run("ALTER TABLE events_received_minute DELETE WHERE project_id = {projectId:UUID} "
-			+ "AND received_minute < fromUnixTimestamp64Milli({nowMillis:Int64}) - toIntervalDay(least(retention_days, "
-			+ "{retentionDays:UInt16}))", parameters);
-		mutations.run("ALTER TABLE actor_first_touch DELETE WHERE project_id = {projectId:UUID} "
-			+ "AND first_at < fromUnixTimestamp64Milli({nowMillis:Int64}) - toIntervalDay(least(retention_days, "
-			+ "{retentionDays:UInt16}))", parameters);
+		rebuildGate.runMutation(() -> {
+			for (RetainedTable table : RETAINED_TABLES) {
+				mutations.run("ALTER TABLE " + table.name() + " DELETE WHERE project_id = {projectId:UUID} AND "
+					+ table.timeColumn() + " < fromUnixTimestamp64Milli({nowMillis:Int64}) "
+					+ "- toIntervalDay(least(retention_days, {retentionDays:UInt16}))", parameters);
+			}
+		});
 	}
 
 	/**
@@ -138,20 +133,24 @@ public class ProjectEventMaintenance {
 	}
 
 	/**
-	 * Rewrites the stored retention of a project's rows. Every table needs it: the rollup and {@code actor_day} merge
-	 * {@code retention_days} with {@code max()}, so a lowered value would otherwise stay masked by the old one. The
-	 * mutation recomputes the TTL of the rewritten parts, so no {@code MATERIALIZE TTL} is needed.
+	 * Rewrites the stored retention of a project's rows. The rollup needs it too: it merges {@code retention_days} with
+	 * {@code max()}, so a lowered value would otherwise stay masked by the old one. The mutation recomputes the TTL of
+	 * the rewritten parts, so no {@code MATERIALIZE TTL} is needed. The sessions and the summaries of actors are left
+	 * out, because a new retention always rebuilds them.
 	 *
 	 * @param projectId the project
 	 * @param retentionDays the new retention in days
 	 */
 	public void updateRetention(UUID projectId, int retentionDays) {
 		rebuildGate.runMutation(() -> {
-			for (String table : RETENTION_TABLES) {
-				mutations.run("ALTER TABLE " + table
+			for (RetainedTable table : RETAINED_TABLES) {
+				mutations.run("ALTER TABLE " + table.name()
 					+ " UPDATE retention_days = {retentionDays:UInt16} WHERE project_id = {projectId:UUID}",
 					Map.of("projectId", projectId.toString(), "retentionDays", retentionDays));
 			}
 		});
+	}
+
+	private record RetainedTable(String name, String timeColumn) {
 	}
 }

@@ -1,19 +1,16 @@
 package cc.fascinated.prism.analytics.actor.service.maintenance;
 
+import cc.fascinated.prism.analytics.actor.config.ActorBuildProperties;
 import cc.fascinated.prism.analytics.actor.model.ActorKindRow;
 import cc.fascinated.prism.analytics.actor.model.ActorRules.Acquisition;
 import cc.fascinated.prism.analytics.actor.model.ActorRules;
 import cc.fascinated.prism.analytics.actor.repository.ActorKindRepository;
-import cc.fascinated.prism.analytics.actor.service.ActorKindService;
 import cc.fascinated.prism.analytics.clickhouse.maintenance.ProjectEventMaintenance;
+import cc.fascinated.prism.analytics.ingest.commit.IngestGroupLog;
 import cc.fascinated.prism.analytics.pack.model.ProjectPack;
-import cc.fascinated.prism.analytics.pack.service.PackRegistry;
-import cc.fascinated.prism.tenancy.project.model.ProjectRow;
-import cc.fascinated.prism.tenancy.project.repository.ProjectRepository;
 import com.clickhouse.client.api.Client;
-import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -32,9 +29,13 @@ import org.springframework.stereotype.Service;
 @Service
 public class FirstTouchMaintenance {
 
+	private static final String OF_KIND = "events.project_id = {projectId:UUID} AND events.actor_kind = {actorKind:String} "
+		+ "AND events.actor_id != '' AND events.event_name IN (SELECT event_name FROM actor_touch_bindings "
+		+ "WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} AND revision = {revision:UInt64})";
 	/**
 	 * Fills one kind's revision from the retained events. It mirrors the select of {@code actor_first_touch_mv} (V58),
-	 * so a backfilled state and a live one are built the same way, and it is limited to the project and kind.
+	 * so a backfilled state and a live one are built the same way, and it is limited to the project and kind. The earliest
+	 * events of each actor are found first, because only their properties are then read and hashed.
 	 */
 	private static final String BACKFILL_KIND = "INSERT INTO actor_first_touch "
 		+ "SELECT events.project_id, events.actor_kind, events.actor_id, bindings.dimension, bindings.revision, "
@@ -47,86 +48,73 @@ public class FirstTouchMaintenance {
 		+ "AND revision = {revision:UInt64}) AS bindings "
 		+ "ON events.project_id = bindings.project_id AND events.actor_kind = bindings.actor_kind "
 		+ "AND events.event_name = bindings.event_name "
-		+ "WHERE events.project_id = {projectId:UUID} AND events.actor_kind = {actorKind:String} "
-		+ "AND events.actor_id != '' "
+		+ "PREWHERE " + OF_KIND + " AND (events.actor_id, events.event_name, events.timestamp, events.received_at) IN ("
+		+ "SELECT actor_id, event_name, tupleElement(earliest, 1), tupleElement(earliest, 2) FROM ("
+		+ "SELECT actor_id, event_name, min(tuple(timestamp, received_at)) AS earliest FROM events WHERE " + OF_KIND
+		+ " GROUP BY actor_id, event_name)) "
 		+ "GROUP BY events.project_id, events.actor_kind, events.actor_id, bindings.dimension, bindings.revision";
 	private static final String INSTALL_BINDINGS = "INSERT INTO actor_touch_bindings "
 		+ "(project_id, actor_kind, revision, event_name, dimension) "
 		+ "SELECT {projectId:UUID}, {actorKind:String}, {revision:UInt64}, tupleElement(pair, 1), tupleElement(pair, 2) "
 		+ "FROM (SELECT arrayJoin(arrayZip({eventNames:Array(String)}, {dimensions:Array(String)})) AS pair)";
 
+	private static final Duration GROUP_CHECK_INTERVAL = Duration.ofMillis(100);
+
 	private final ActorKindRepository actorKindRepository;
-	private final ActorMaintenance actorMaintenance;
-	private final ActorKindService actorKindService;
+	private final IngestGroupLog ingestGroupLog;
 	private final ProjectEventMaintenance eventMaintenance;
-	private final ProjectRepository projectRepository;
-	private final PackRegistry packRegistry;
 	private final Client client;
-	private final Clock clock;
+	private final ActorBuildProperties properties;
 
 	/**
 	 * Creates the service.
 	 *
 	 * @param actorKindRepository lists the kinds of a project and their rules revisions
-	 * @param actorMaintenance waits for the writes in flight to be stored
-	 * @param actorKindService reads the published and staged rules of a kind
+	 * @param ingestGroupLog tells when the writes in flight are stored
 	 * @param eventMaintenance tells whether a retention change shrinks the stored events
-	 * @param projectRepository reads the project's type, which selects its pack
-	 * @param packRegistry resolves the pack that declares the first-activity event
 	 * @param client the default ClickHouse client
-	 * @param clock the time the wait for in-flight writes is measured from
+	 * @param properties limits the statement that fills the first touches
 	 */
-	public FirstTouchMaintenance(ActorKindRepository actorKindRepository, ActorMaintenance actorMaintenance,
-		ActorKindService actorKindService, ProjectEventMaintenance eventMaintenance,
-		ProjectRepository projectRepository, PackRegistry packRegistry, Client client, Clock clock) {
+	public FirstTouchMaintenance(ActorKindRepository actorKindRepository, IngestGroupLog ingestGroupLog,
+		ProjectEventMaintenance eventMaintenance, Client client, ActorBuildProperties properties) {
 		this.actorKindRepository = actorKindRepository;
-		this.actorMaintenance = actorMaintenance;
-		this.actorKindService = actorKindService;
+		this.ingestGroupLog = ingestGroupLog;
 		this.eventMaintenance = eventMaintenance;
-		this.projectRepository = projectRepository;
-		this.packRegistry = packRegistry;
 		this.client = client;
-		this.clock = clock;
+		this.properties = properties;
 	}
 
 	/**
-	 * Installs the first touches of each kind of a project: the bindings of every kind at its current rules revision, then the first touches filled from the retained
-	 * events. The bindings go in first, so {@code actor_first_touch_mv} covers every event written from then on; the fill
-	 * waits for the writes already in flight, which the view may have missed, to be stored. Safe to repeat. The caller runs it only after the publisher reported that the kind needs it, never from a build that lost the publication lock.
+	 * Installs the first touches of one kind at a revision of its rules: the bindings, then the first touches filled from
+	 * the retained events. The bindings go in first, so {@code actor_first_touch_mv} covers every event written from then
+	 * on; the fill waits for the writes already in flight, which the view may have missed, to be stored. Safe to repeat.
 	 *
 	 * @param projectId the project
-	 * @return the rules revision each kind was installed at, keyed by kind, including kinds that need no bindings. Rules
-	 * staged during the install have a later revision, which is not covered.
-	 * @throws IllegalStateException when the project does not exist, so the caller's task is retried rather than skipped
+	 * @param kind the kind
+	 * @param pack the project's pack
+	 * @param rules the rules to install
+	 * @param revision the revision of those rules
 	 */
-	public Map<String, Long> install(UUID projectId) {
-		ProjectRow project = projectRepository.findById(projectId)
-			.orElseThrow(() -> new IllegalStateException("Project " + projectId + " does not exist"));
-		ProjectPack pack = packRegistry.require(project.getType());
-		Optional<String> firstActivityEvent = pack.events().stream()
-			.filter(ProjectPack.EventDescriptor::firstActivity)
-			.map(ProjectPack.EventDescriptor::name)
-			.findFirst();
-		List<KindInstall> installs = new ArrayList<>();
-		Map<String, Long> revisions = new HashMap<>();
-		for (ActorKindRow kind : actorKindRepository.findAllOfProject(projectId)) {
-			revisions.put(kind.getKind(), kind.getRevision());
-			List<Binding> bindings = bindingsOf(currentRules(kind), firstActivityEvent);
-			if (!bindings.isEmpty()) {
-				installs.add(new KindInstall(kind.getKind(), kind.getRevision(), bindings));
+	public void install(UUID projectId, String kind, ProjectPack pack, ActorRules rules, long revision) {
+		List<Binding> bindings = bindingsOf(rules, pack.events().stream()
+			.filter(ProjectPack.EventDescriptor::firstActivity).map(ProjectPack.EventDescriptor::name).findFirst());
+		if (bindings.isEmpty()) {
+			return;
+		}
+		installBindings(projectId, new KindInstall(kind, revision, bindings));
+		awaitGroups(ingestGroupLog.lastGroup());
+		backfill(projectId, kind, revision);
+	}
+
+	private void awaitGroups(long group) {
+		while (ingestGroupLog.frontier().group() < group) {
+			try {
+				Thread.sleep(GROUP_CHECK_INTERVAL);
+			} catch (InterruptedException exception) {
+				Thread.currentThread().interrupt();
+				throw new IllegalStateException("Interrupted while waiting for ingest to store its groups", exception);
 			}
 		}
-		if (installs.isEmpty()) {
-			return revisions;
-		}
-		for (KindInstall install : installs) {
-			installBindings(projectId, install);
-		}
-		actorMaintenance.awaitDrain(clock.instant());
-		for (KindInstall install : installs) {
-			backfill(projectId, install.kind(), install.revision());
-		}
-		return revisions;
 	}
 
 	/**
@@ -149,23 +137,11 @@ public class FirstTouchMaintenance {
 	}
 
 	/**
-	 * Picks the rules a kind's bindings are installed for: the staged rules while an edit waits, else the published ones.
+	 * Lists the events that set a dimension. A dimension that names no event is set by the kind's first activity event.
 	 *
-	 * @param kind the kind
-	 * @return the rules at the kind's current revision
-	 */
-	private ActorRules currentRules(ActorKindRow kind) {
-		ActorRules staged = actorKindService.stagedRules(kind);
-		return staged != null ? staged : actorKindService.publishedRules(kind);
-	}
-
-	/**
-	 * Resolves the bindings a kind's rules declare, skipping dimensions with no event. Repeated installs add duplicate
-	 * rows, which the backfill and the view read through {@code DISTINCT}, so they are harmless.
-	 *
-	 * @param rules the rules at the kind's current revision
-	 * @param firstActivityEvent the pack's first-activity event, or empty when it declares none
-	 * @return the event and dimension pair of each binding to install
+	 * @param rules the kind's rules
+	 * @param firstActivityEvent the event the pack counts as an actor's first activity, if it has one
+	 * @return the bindings, none for a kind without acquisition dimensions
 	 */
 	private static List<Binding> bindingsOf(ActorRules rules, Optional<String> firstActivityEvent) {
 		if (rules.acquisition() == null || rules.acquisition().isEmpty()) {
@@ -203,7 +179,7 @@ public class FirstTouchMaintenance {
 	 */
 	private void backfill(UUID projectId, String kind, long revision) {
 		client.execute(BACKFILL_KIND, Map.of("projectId", projectId.toString(), "actorKind", kind,
-			"revision", revision)).join();
+			"revision", revision), properties.statementSettings()).join();
 	}
 
 	private record Binding(String eventName, String dimension) {

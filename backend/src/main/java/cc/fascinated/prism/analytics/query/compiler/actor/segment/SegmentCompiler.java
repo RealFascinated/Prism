@@ -163,9 +163,7 @@ public final class SegmentCompiler {
 			case SegmentNode.All all -> all.nodes();
 			case SegmentNode.Any any -> any.nodes();
 			case SegmentNode.Not not -> not.node() == null ? null : List.of(not.node());
-			case SegmentNode.EventCount count -> null;
-			case SegmentNode.FirstOccurrence first -> null;
-			case SegmentNode.PropertyEquals property -> null;
+			case SegmentNode.EventCount _, SegmentNode.FirstOccurrence _, SegmentNode.PropertyEquals _ -> null;
 		};
 		return children == null ? List.of() : children.stream().filter(Objects::nonNull).toList();
 	}
@@ -193,15 +191,12 @@ public final class SegmentCompiler {
 	 * Builds the subquery of the actors that have events of one name matching the filters and the group condition.
 	 */
 	private static String memberships(String eventName, String timeFilter, String propertyFilter, String having) {
-		return "SELECT actor_id FROM events WHERE project_id = {projectId:UUID} AND actor_kind = {actorKind:String} "
-			+ "AND actor_id != '' AND received_at < fromUnixTimestamp64Milli({receiptMs:Int64})"
-			+ ActorSql.nameFilter(List.of(eventName), "event_name") + timeFilter + propertyFilter
+		return "SELECT actor_id FROM " + ActorSql.EVENTS + ActorSql.nameFilter(List.of(eventName)) + timeFilter + propertyFilter
 			+ " GROUP BY actor_id" + having;
 	}
 
 	private static String range(LocalDate from, LocalDate to) {
-		return " AND timestamp >= fromUnixTimestamp64Milli(" + ActorSql.dayStartMillis(from)
-			+ ") AND timestamp < fromUnixTimestamp64Milli(" + ActorSql.dayStartMillis(to.plusDays(1)) + ")";
+		return ActorSql.between(Long.toString(UtcDays.startMillis(from)), Long.toString(UtcDays.startMillis(to.plusDays(1))));
 	}
 
 	private static String havingCount(SegmentNode.EventCount count) {
@@ -210,8 +205,8 @@ public final class SegmentCompiler {
 	}
 
 	private static String havingFirstInRange(SegmentNode.FirstOccurrence first) {
-		return " HAVING min(timestamp) >= fromUnixTimestamp64Milli(" + ActorSql.dayStartMillis(first.from())
-			+ ") AND min(timestamp) < fromUnixTimestamp64Milli(" + ActorSql.dayStartMillis(first.to().plusDays(1)) + ")";
+		return " HAVING min(timestamp) >= fromUnixTimestamp64Milli(" + UtcDays.startMillis(first.from())
+			+ ") AND min(timestamp) < fromUnixTimestamp64Milli(" + UtcDays.startMillis(first.to().plusDays(1)) + ")";
 	}
 
 	private static String joined(List<SegmentNode> nodes, String operator) {

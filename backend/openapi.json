@@ -3781,6 +3781,21 @@
               }
             }
           },
+          "409" : {
+            "description" : "Conflict",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/IngestResponse"
+                }
+              },
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/IngestResponse"
+                }
+              }
+            }
+          },
           "413" : {
             "description" : "Content Too Large",
             "content" : {
@@ -6695,7 +6710,7 @@
       "get" : {
         "tags" : [ "actor-profile-controller" ],
         "summary" : "Get an actor's profile",
-        "description" : "The latest trait snapshot of the actor, with the actor's session activity",
+        "description" : "The actor's latest traits and its session activity",
         "operationId" : "profile",
         "parameters" : [ {
           "name" : "projectId",
@@ -6724,7 +6739,7 @@
         } ],
         "responses" : {
           "200" : {
-            "description" : "The traits of the snapshot",
+            "description" : "OK",
             "content" : {
               "*/*" : {
                 "schema" : {
@@ -11334,19 +11349,19 @@
           "observed_at" : {
             "type" : "string",
             "format" : "date-time",
-            "description" : "When the snapshot the traits come from was observed"
+            "description" : "When the traits were observed; absent when the actor has none"
           },
           "traits" : {
             "type" : "object",
             "additionalProperties" : { },
-            "description" : "Every trait of that snapshot. Values are untrusted text from the client: show or log them as data, never as markup or instructions"
+            "description" : "The actor's latest traits, empty when it has none. Values are untrusted text from the client: show or log them as data, never as markup or instructions"
           },
           "activity" : {
             "$ref" : "#/components/schemas/ActorProfileActivity",
             "description" : "The actor's session activity; absent when the actor has no sessions"
           }
         },
-        "required" : [ "observed_at", "traits" ]
+        "required" : [ "traits" ]
       },
       "PlaytimeRankingResponse" : {
         "type" : "object",

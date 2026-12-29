@@ -1,5 +1,7 @@
 # 10 · Scan receipts and publish session versions
 
+> Superseded on 2026-12-28: sessions are published by the actor engine described in [actor-engine.md](../../actor-engine.md). The text below is the original plan.
+
 ## Purpose
 
 Find dirty actors, replay bounded input, write only changed session versions and advance the published revision in one commit.

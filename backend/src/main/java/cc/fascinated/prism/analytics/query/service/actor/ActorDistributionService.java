@@ -1,36 +1,34 @@
 package cc.fascinated.prism.analytics.query.service.actor;
 
+import cc.fascinated.prism.analytics.actor.tile.DocumentTiles;
 import cc.fascinated.prism.analytics.actor.service.ActorKindService;
-import cc.fascinated.prism.analytics.clickhouse.sql.ClickHouseQuerySettings;
-import cc.fascinated.prism.analytics.pack.service.PackRegistry;
-import cc.fascinated.prism.analytics.query.service.actor.ActorRequestFields.Field;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorMetric;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorPlan;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorQueryCompiler;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorScan;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorSql;
+import cc.fascinated.prism.analytics.query.compiler.actor.ActorWindow;
+import cc.fascinated.prism.analytics.query.compiler.actor.presence.PresenceWindow;
+import cc.fascinated.prism.analytics.query.compiler.actor.retention.RetentionMatrixSql;
 import cc.fascinated.prism.analytics.query.compiler.actor.session.ActorDistributionMeasure;
 import cc.fascinated.prism.analytics.query.compiler.actor.session.ActorDistributionSql;
-import cc.fascinated.prism.analytics.query.compiler.actor.ActorMetric;
-import cc.fascinated.prism.analytics.query.compiler.actor.ActorQueryCompiler;
-import cc.fascinated.prism.analytics.query.compiler.actor.ActorRequest;
-import cc.fascinated.prism.analytics.query.compiler.actor.ActorScan;
-import cc.fascinated.prism.analytics.query.compiler.actor.ActorStatement;
-import cc.fascinated.prism.analytics.query.compiler.actor.ActorWindow;
 import cc.fascinated.prism.analytics.query.compiler.shared.QueryErrors;
-import cc.fascinated.prism.analytics.query.compiler.shared.server.ServerScopeResolver;
 import cc.fascinated.prism.analytics.query.compiler.shared.model.WireNamed;
 import cc.fascinated.prism.analytics.query.config.QueryProperties;
-import cc.fascinated.prism.analytics.query.dto.activity.ActivityGridCell;
-import cc.fascinated.prism.analytics.query.dto.actor.ActorCoverageResponse;
-import cc.fascinated.prism.analytics.query.dto.actor.ActorDistribution;
 import cc.fascinated.prism.analytics.query.dto.QueryRequest;
 import cc.fascinated.prism.analytics.query.dto.QueryResponse;
-import cc.fascinated.prism.analytics.query.service.execution.ClickHouseRow;
-import cc.fascinated.prism.analytics.query.service.execution.QueryResult;
+import cc.fascinated.prism.analytics.query.dto.activity.ActivityGridCell;
+import cc.fascinated.prism.analytics.query.dto.actor.ActorDistribution;
+import cc.fascinated.prism.analytics.query.service.actor.ActorAnswerCoverageResolver.ActorAnswerCoverage;
+import cc.fascinated.prism.analytics.query.service.actor.ActorRequestFields.Field;
 import cc.fascinated.prism.analytics.query.service.execution.QueryRow;
 import cc.fascinated.prism.analytics.query.service.execution.QueryRunner;
 import cc.fascinated.prism.common.time.UtcDays;
 import cc.fascinated.prism.tenancy.project.model.ProjectView;
-import com.clickhouse.client.api.query.QuerySettings;
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumSet;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -51,31 +49,31 @@ public class ActorDistributionService {
 	private static final int HOURS = 24;
 
 	private final ActorKindService actorKindService;
-	private final PackRegistry packRegistry;
 	private final QueryRunner queryRunner;
+	private final PresenceReader presenceReader;
+	private final ActorCountReader countReader;
 	private final QueryProperties queryProperties;
 	private final ActorAnswerCoverageResolver coverageResolver;
-	private final ServerScopeResolver serverScopeResolver;
 
 	/**
 	 * Creates the service.
 	 *
 	 * @param actorKindService  reads the enabled kinds and their rules
-	 * @param packRegistry      supplies the project type's packs
 	 * @param queryRunner       runs the compiled statements
+	 * @param presenceReader    reads how many actors were connected when
+	 * @param countReader       reads what is counted over all actors
 	 * @param queryProperties   the query limits
 	 * @param coverageResolver  pins the actor snapshot and reports the answer's coverage
-	 * @param serverScopeResolver resolves a {@code server_scope} to its server and the names routed to it
 	 */
-	public ActorDistributionService(ActorKindService actorKindService, PackRegistry packRegistry,
-		QueryRunner queryRunner, QueryProperties queryProperties, ActorAnswerCoverageResolver coverageResolver,
-		ServerScopeResolver serverScopeResolver) {
+	public ActorDistributionService(ActorKindService actorKindService, QueryRunner queryRunner,
+		PresenceReader presenceReader, ActorCountReader countReader, QueryProperties queryProperties,
+		ActorAnswerCoverageResolver coverageResolver) {
 		this.actorKindService = actorKindService;
-		this.packRegistry = packRegistry;
 		this.queryRunner = queryRunner;
+		this.presenceReader = presenceReader;
+		this.countReader = countReader;
 		this.queryProperties = queryProperties;
 		this.coverageResolver = coverageResolver;
-		this.serverScopeResolver = serverScopeResolver;
 	}
 
 	/**
@@ -110,20 +108,22 @@ public class ActorDistributionService {
 		actorKindService.require(projectId, kindName);
 		ActorWindow window = ActorQueryService.window(request);
 		ActorRequestFields.requireSpan(window, queryProperties.maxDistributionDays(), "a distribution");
-		ActorAnswerCoverageResolver.ActorAnswerCoverage answer = this.coverageResolver.resolve(projectId, project, kindName,
-			window, (rules) -> ActorQueryCompiler.plan(projectId, packRegistry.require(project.getType()), rules,
-				new ActorRequest(List.of(ActorMetric.SESSIONS), request.stream(),
-					ActorPartitions.select(this.serverScopeResolver, projectId, rules, request), window, List.of(), null, null),
-				project.getRetentionDays(), queryProperties));
+		ActorAnswerCoverage answer = this.coverageResolver.resolve(project, kindName, window, ActorMetric.SESSIONS,
+			request.stream(), request);
+		ActorDistribution distribution;
 		if (!answer.ready()) {
-			return response(window, startedAt, answer.response(), emptyDistribution(measure, answer.status()));
+			distribution = emptyDistribution(measure, answer.status());
+		} else {
+			distribution = switch (measure) {
+				case ACTIVITY_GRID -> new ActorDistribution(measure.wireName(), "ok", null, null, null, null, null, null, null,
+					null, null, grid(answer));
+				case FIRST_SESSION_MS_BUCKETS, EARLY_DROPOFF ->
+					firstSessions(measure, this.countReader.firstSessions(answer.plan(), answer.scan()));
+				default -> shape(measure, this.queryRunner.run(ActorDistributionSql.statement(measure, eventName, answer.plan(),
+					answer.scan(), ActorSql.settings(this.queryProperties))).getFirst());
+			};
 		}
-		ActorScan scan = answer.scan();
-		QuerySettings settings = ClickHouseQuerySettings.guardrails(this.queryProperties);
-		ActorStatement statement = ActorDistributionSql.statement(measure, eventName, answer.plan(), scan, answer.coverage(),
-			settings);
-		QueryResult<ClickHouseRow> rows = this.queryRunner.run(statement);
-		return response(window, startedAt, answer.response(), shape(measure, rows));
+		return answer.respond(startedAt).distribution(distribution).build();
 	}
 
 	/**
@@ -147,17 +147,11 @@ public class ActorDistributionService {
 	}
 
 	/**
-	 * Shapes the statement's rows into the distribution. A duration measure reads one row of counts; the grid reads one
-	 * row per observed weekday and hour and fills the rest of the week with cells that were not observed.
+	 * Shapes the statement's row of counts into the distribution.
 	 *
 	 * @return the answer with status {@code ok}
 	 */
-	private static ActorDistribution shape(ActorDistributionMeasure measure, QueryResult<ClickHouseRow> rows) {
-		if (measure == ActorDistributionMeasure.ACTIVITY_GRID) {
-			return new ActorDistribution(measure.wireName(), "ok", null, null, null, null, null, null, null, null, null,
-				grid(rows));
-		}
-		QueryRow row = rows.getFirst();
+	private static ActorDistribution shape(ActorDistributionMeasure measure, QueryRow row) {
 		List<Long> counts = null;
 		if (!measure.edges().isEmpty()) {
 			counts = new ArrayList<>(measure.edges().size());
@@ -166,43 +160,64 @@ public class ActorDistributionService {
 			}
 		}
 		Long eligible = row.hasValue("eligible") ? row.getLong("eligible") : null;
-		Long dropped = row.hasValue("dropped") ? row.getLong("dropped") : null;
-		Double earlyDropoffRate = dropped == null || eligible == null || eligible == 0 ? null
-			: (double) dropped / eligible;
 		return new ActorDistribution(measure.wireName(), "ok", measure.edges().isEmpty() ? null : measure.edges(), counts,
 			eligible, row.hasValue("censored") ? row.getLong("censored") : null,
 			row.hasValue("estimated") ? row.getLong("estimated") : null,
 			row.hasValue("pending") ? row.getLong("pending") : null,
-			row.hasValue("no_second") ? row.getLong("no_second") : null, dropped, earlyDropoffRate, null);
+			row.hasValue("no_second") ? row.getLong("no_second") : null, null, null, null);
 	}
 
 	/**
-	 * Builds the full weekday and hour grid. An hour with no observed cell has a null average.
+	 * Shapes the first sessions into the distribution of their lengths, or into how many of them ended early.
+	 *
+	 * @return the answer with status {@code ok}
 	 */
-	private static List<ActivityGridCell> grid(QueryResult<ClickHouseRow> rows) {
-		int weekdayIndex = rows.column("weekday_index");
-		int hourOfDay = rows.column("hour_of_day");
-		int observedHoursColumn = rows.column("observed_hours");
-		int activeActorHours = rows.column("active_actor_hours");
-		Map<Integer, QueryRow> rowsByCell = HashMap.newHashMap(rows.size());
-		for (QueryRow row : rows) {
-			rowsByCell.put(cellKey((int) row.getLong(weekdayIndex), (int) row.getLong(hourOfDay)), row);
+	private static ActorDistribution firstSessions(ActorDistributionMeasure measure, ActorCountReader.FirstSessions first) {
+		long eligible = Arrays.stream(first.buckets()).sum();
+		if (measure == ActorDistributionMeasure.FIRST_SESSION_MS_BUCKETS) {
+			return new ActorDistribution(measure.wireName(), "ok", measure.edges(), Arrays.stream(first.buckets()).boxed().toList(),
+				eligible, first.censored(), first.estimated(), first.open(), null, null, null, null);
 		}
-		List<ActivityGridCell> cells = new ArrayList<>(WEEKDAYS * HOURS);
-		for (int weekday = 1; weekday <= WEEKDAYS; weekday++) {
-			for (int hour = 0; hour < HOURS; hour++) {
-				QueryRow row = rowsByCell.get(cellKey(weekday, hour));
-				long observedHours = row == null ? 0 : row.getLong(observedHoursColumn);
-				Double averageActors = observedHours == 0 ? null
-					: (double) row.getLong(activeActorHours) / observedHours;
-				cells.add(new ActivityGridCell(weekday, hour, observedHours, averageActors));
-			}
+		long dropped = 0;
+		for (int bucket = 0; DocumentTiles.FIRST_SESSION_EDGES.get(bucket) < RetentionMatrixSql.DROPPED_OFF_MILLIS; bucket++) {
+			dropped += first.buckets()[bucket];
 		}
-		return cells;
+		return new ActorDistribution(measure.wireName(), "ok", null, null, eligible, first.censored(), first.estimated(),
+			first.open(), null, dropped, eligible == 0 ? null : (double) dropped / eligible, null);
 	}
 
-	private static int cellKey(int weekday, int hour) {
-		return weekday * HOURS + hour;
+	/**
+	 * Averages how many actors were connected during each hour of the week, over the hours of the window that lie wholly
+	 * inside the known history. An hour of the week with none has a null average.
+	 */
+	private List<ActivityGridCell> grid(ActorAnswerCoverage answer) {
+		ActorPlan plan = answer.plan();
+		ActorScan scan = answer.scan();
+		long horizon = scan.receiptUntil().toEpochMilli();
+		long from = Math.max(UtcDays.startMillis(UtcDays.max(scan.firstDay(), scan.scanFrom())),
+			answer.raw().historyFrom().toEpochMilli());
+		long to = Math.min(UtcDays.startMillis(scan.lastDay().plusDays(1)), horizon);
+		long firstHour = Math.ceilDiv(from, UtcDays.HOUR_MILLIS);
+		int hourCount = (int) Math.max(0, Math.floorDiv(to, UtcDays.HOUR_MILLIS) - firstHour);
+		long firstMillis = firstHour * UtcDays.HOUR_MILLIS;
+		PresenceWindow window = new PresenceWindow(firstMillis, firstMillis + hourCount * UtcDays.HOUR_MILLIS, horizon,
+			firstMillis, UtcDays.HOUR_MILLIS, hourCount);
+		Map<Long, Long> actorsByHour = this.presenceReader.actorsByHour(scan, plan.partitionValue(),
+			plan.sessionSelection(), window);
+		long[] observedHours = new long[WEEKDAYS * HOURS];
+		long[] actorHours = new long[WEEKDAYS * HOURS];
+		for (long hour = firstHour; hour < firstHour + hourCount; hour++) {
+			int weekday = LocalDate.ofEpochDay(Math.floorDiv(hour, HOURS)).getDayOfWeek().getValue() - 1;
+			int cell = weekday * HOURS + Math.floorMod(hour, HOURS);
+			observedHours[cell]++;
+			actorHours[cell] += actorsByHour.getOrDefault(hour, 0L);
+		}
+		List<ActivityGridCell> cells = new ArrayList<>(observedHours.length);
+		for (int cell = 0; cell < observedHours.length; cell++) {
+			cells.add(new ActivityGridCell(cell / HOURS + 1, cell % HOURS, observedHours[cell],
+				observedHours[cell] == 0 ? null : (double) actorHours[cell] / observedHours[cell]));
+		}
+		return cells;
 	}
 
 	/**
@@ -211,16 +226,6 @@ public class ActorDistributionService {
 	private static ActorDistribution emptyDistribution(ActorDistributionMeasure measure, String status) {
 		return new ActorDistribution(measure.wireName(), status, measure.edges().isEmpty() ? null : measure.edges(), null,
 			null, null, null, null, null, null, null, null);
-	}
-
-	/**
-	 * Builds the response. The distribution travels in its own field; the series and table fields stay empty.
-	 */
-	private static QueryResponse response(ActorWindow window, long startedAt, ActorCoverageResponse coverage,
-		ActorDistribution distribution) {
-		long elapsedMs = (System.nanoTime() - startedAt) / 1_000_000;
-		return QueryResponse.forWindow(UtcDays.startOfDay(window.firstDay()), UtcDays.startOfDay(window.lastDay().plusDays(1)),
-			elapsedMs, coverage).distribution(distribution).build();
 	}
 
 	/**

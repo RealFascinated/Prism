@@ -281,3 +281,9 @@ These mirror "Owner decisions before release" in 00-index.md. The decided items 
 ## 2026-12-17 · Postgres renumbering for 07d
 
 - 07d ships the `servers` rename as V13, not V12: V12 is `actor_rules_neutral_names` (the 07e rules rewrite, already in the checkout). Domains move to V14 (16) and server deletion to V15 (28). Postgres numbers are reserved through V15; ClickHouse numbers are unchanged.
+
+## 2026-12-28 · Actor engine (05, 08–13)
+
+- The scheduled actor builder is replaced by a continuously running engine; [actor-engine.md](../../actor-engine.md) describes it. Gone are `ActorReceiptScanner`, `ReplayInput`, `SessionPublisher`, `SessionDiff`, `VersionCleanup`, `ActorBuildService` and the tables `actor_receipts`, `actor_day`, `actor_day_backfill_progress` and `actor_activity_names` (ClickHouse V92–V106, Postgres V36 and V37). Every kind is rebuilt once after the upgrade.
+- This ends "a heartbeat-only receipt dirties only open or pending sessions" (MEDIUM 13): that rule lost heartbeats of actors without an open session.
+- `/actors/profile` answers for every actor that has sessions, also one that never reported a profile.

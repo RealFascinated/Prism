@@ -19,17 +19,23 @@ type BatcherOptions<TInput, TOutput> = {
 	/** How long a call waits for others to join its batch. */
 	windowMs: number
 	maxSize: number
+	/** What an input adds to the size of the request body. */
+	bytesOf: (input: TInput) => number
+	/** The most bytes the inputs of one batch add up to. An input that is larger on its own is sent alone. */
+	maxBytes: number
 }
 
 /**
- * Coalesces calls made within `windowMs` of each other into one `run`, split at `maxSize`. A call that is aborted
- * before its batch is sent is left out, and one aborted afterwards rejects alone; the request itself is aborted
- * only once every call in it is.
+ * Coalesces calls made within `windowMs` of each other into one `run`, split at `maxSize` and `maxBytes`. A call that
+ * is aborted before its batch is sent is left out, and one aborted afterwards rejects alone; the request itself is
+ * aborted only once every call in it is.
  */
 export function createBatcher<TInput, TOutput>({
 	run,
 	windowMs,
 	maxSize,
+	bytesOf,
+	maxBytes,
 }: BatcherOptions<TInput, TOutput>) {
 	let queue: Pending<TInput, TOutput>[] = []
 	let timer: ReturnType<typeof setTimeout> | undefined
@@ -79,8 +85,23 @@ export function createBatcher<TInput, TOutput>({
 		timer = undefined
 		const waiting = queue.filter((entry) => !entry.settled)
 		queue = []
-		for (let start = 0; start < waiting.length; start += maxSize) {
-			send(waiting.slice(start, start + maxSize))
+		let batch: Pending<TInput, TOutput>[] = []
+		let batchBytes = 0
+		for (const entry of waiting) {
+			const bytes = bytesOf(entry.input)
+			if (
+				batch.length > 0 &&
+				(batch.length === maxSize || batchBytes + bytes > maxBytes)
+			) {
+				send(batch)
+				batch = []
+				batchBytes = 0
+			}
+			batch.push(entry)
+			batchBytes += bytes
+		}
+		if (batch.length > 0) {
+			send(batch)
 		}
 	}
 
